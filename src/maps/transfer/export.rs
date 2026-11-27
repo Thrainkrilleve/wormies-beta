@@ -108,7 +108,7 @@ async fn export_access(pool: &PgPool, map_id: i64) -> Result<Vec<AccessRow>> {
     let rows = sqlx::query!(
         // The view widens every column to nullable; the table it reads does not.
         r#"select a.subject_type as "subject_type!", a.subject_id as "subject_id!",
-                  coalesce(c.name, corp.name, al.name) as "name?",
+                  coalesce(c.name, corp.name, al.name, a.subject_name) as "name?",
                   a.role as "role!", a.expires_at
            from map_access_live a
            left join characters c

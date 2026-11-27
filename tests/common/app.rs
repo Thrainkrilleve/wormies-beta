@@ -53,7 +53,8 @@ pub(crate) fn state(pool: &PgPool) -> AppState {
             std::env::temp_dir().join("ws-test-uploads"),
         ),
         allowed_logins: AffiliationAllowlist::default(),
-        map_creators: AffiliationAllowlist::default(),
+        map_creators: AffiliationAllowlist::default().into(),
+        auth: wormholesystems::app::AuthMode::EveSso,
         tabs: wormholesystems::maps::tabs::TabsFor::AllMaps,
         announcement: None,
         eve_scout: Arc::new(wormholesystems::integrations::eve_scout::EveScout::new(

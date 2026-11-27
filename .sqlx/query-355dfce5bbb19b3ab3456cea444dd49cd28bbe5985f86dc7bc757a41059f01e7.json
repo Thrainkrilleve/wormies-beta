@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into user_aa_groups (user_id, name, subject_id)\n         select $1, name, subject_id\n         from unnest($2::text[], $3::bigint[]) as g(name, subject_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "355dfce5bbb19b3ab3456cea444dd49cd28bbe5985f86dc7bc757a41059f01e7"
+}

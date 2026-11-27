@@ -17,19 +17,19 @@ pub struct LoginQuery {
     /// `?link=true` adds the authenticated character to the currently signed-in user
     /// instead of resolving/creating an account.
     #[serde(default)]
-    link: bool,
+    pub(crate) link: bool,
     /// Comma-separated ESI scopes to ask for on top of what the signed-in character has
     /// already granted. Unknown names are ignored rather than rejected.
     #[serde(default)]
     scopes: Option<String>,
     /// Where to land afterwards, so topping up permissions returns to the map that asked.
     #[serde(default)]
-    return_to: Option<String>,
+    pub(crate) return_to: Option<String>,
 }
 
 /// Only our own pages. An absolute URL, or a protocol-relative `//host` that a browser
 /// would treat as one, would turn this into an open redirect.
-fn safe_return_to(path: &str) -> Option<String> {
+pub(crate) fn safe_return_to(path: &str) -> Option<String> {
     let ok = path.starts_with('/') && !path.starts_with("//") && !path.contains('\\');
     ok.then(|| path.to_string())
 }
@@ -42,6 +42,9 @@ pub async fn login(
     jar: CookieJar,
     Query(query): Query<LoginQuery>,
 ) -> Response {
+    if let crate::app::AuthMode::AllianceAuth(client) = &state.auth {
+        return crate::allianceauth::start_login(&state, client, jar, &query).await;
+    }
     let actor = match jar.get(session::SESSION_COOKIE) {
         Some(cookie) => session::actor_for_session(&state.db, cookie.value())
             .await
@@ -246,7 +249,7 @@ pub fn session_cookie(session_id: String, security: CookieSecurity) -> Cookie<'s
 /// Where a character the instance does not let in is sent, with a flag the page turns into
 /// an explanation. Adding an alt starts from the characters page and returns there; a
 /// plain login has no page of its own to go back to but the login page.
-fn refused_destination(linking_to: Option<i64>) -> &'static str {
+pub(crate) fn refused_destination(linking_to: Option<i64>) -> &'static str {
     if linking_to.is_some() {
         "/settings/characters?refused=1"
     } else {
@@ -276,7 +279,7 @@ fn upstream_error(what: &str, err: impl std::fmt::Display) -> Response {
     (StatusCode::BAD_GATEWAY, format!("{what}, please try again")).into_response()
 }
 
-fn server_error(err: impl std::fmt::Display) -> Response {
+pub(crate) fn server_error(err: impl std::fmt::Display) -> Response {
     tracing::error!("login failed: {err}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,

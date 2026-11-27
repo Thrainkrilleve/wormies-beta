@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select subject_name from map_access where map_id = $1 and subject_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_access",
+            "name": "subject_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3ecd01470739bb5ef581189fdb1d8edc9ed0a9bf8053c4b382d3ed10fc9124dc"
+}

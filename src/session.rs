@@ -32,7 +32,7 @@ fn session_days() -> i32 {
 
 /// An ESI entity (corp/alliance) we cache so a character's deferred FKs resolve. Carries
 /// just what the entity tables require; refreshed on each login.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Entity {
     pub id: i64,
     pub name: String,
@@ -207,7 +207,7 @@ pub async fn ensure_preferred_character(pool: &PgPool, user_id: i64) -> Result<(
 
 /// The character's corp/alliance are deferred FKs to the ESI-cached entity tables, so
 /// ensure those rows exist (and are kept fresh) before/with the character row.
-async fn upsert_entities(
+pub(crate) async fn upsert_entities(
     conn: &mut sqlx::PgConnection,
     corporation: &Entity,
     alliance: Option<&Entity>,

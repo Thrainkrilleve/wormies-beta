@@ -11,6 +11,9 @@ use crate::announcement::{Announcement, AnnouncementVars};
 use crate::esi::{Scope, SsoConfig};
 use crate::maps::GridConfig;
 
+mod allianceauth;
+pub use allianceauth::{AllianceAuthConfig, AllianceAuthEnv, AuthProviderKind};
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("missing required environment variable: {0}")]
@@ -52,6 +55,8 @@ pub struct Config {
     /// Where people open the app, without a trailing slash, for links that leave it: a
     /// Discord embed pointing back at the map has to be absolute.
     pub public_url: String,
+    /// Alliance Auth, when this install signs in through it instead of EVE SSO.
+    pub allianceauth: Option<AllianceAuthConfig>,
     /// The browser's error-reporting DSN, which the Sentry tunnel forwards to and nowhere
     /// else. Unset turns the tunnel off.
     pub web_sentry_dsn: Option<String>,
@@ -121,15 +126,27 @@ impl Config {
         // Load `.env` if present; real environment variables take precedence.
         dotenvy::dotenv().ok();
 
-        let redirect_uri = required("EVE_REDIRECT_URI")?;
+        let allianceauth = AllianceAuthConfig::from_env()?;
+        // EVE's application is what SSO mode signs in with. Alliance Auth mode borrows
+        // ESI access tokens from Alliance Auth, so those three variables are optional
+        // there and ignored when they are blank.
+        let redirect_uri = match &allianceauth {
+            Some(config) => nonempty("EVE_REDIRECT_URI")
+                .unwrap_or_else(|| format!("{}/auth/callback", public_origin(config))),
+            None => required("EVE_REDIRECT_URI")?,
+        };
+        let public = match &allianceauth {
+            Some(config) => public_origin(config),
+            None => public_url(nonempty("WS_PUBLIC_URL").as_deref(), &redirect_uri)?,
+        };
         Ok(Config {
             database: DatabaseConfig::from_env()?,
             listen_addr: nonempty("LISTEN_ADDR").unwrap_or_else(|| "127.0.0.1:3000".to_string()),
             contact: Contact::from_env()?,
             sso: SsoConfig {
-                client_id: required("EVE_CLIENT_ID")?,
-                client_secret: required("EVE_CLIENT_SECRET")?,
-                redirect_uri: redirect_uri.clone(),
+                client_id: eve_credential("EVE_CLIENT_ID", allianceauth.as_ref())?,
+                client_secret: eve_credential("EVE_CLIENT_SECRET", allianceauth.as_ref())?,
+                redirect_uri,
                 scopes: Scope::REQUIRED.to_vec(),
             },
             grid: grid_from_env(),
@@ -160,7 +177,8 @@ impl Config {
             },
             eve_scout_url: nonempty("EVE_SCOUT_URL")
                 .unwrap_or_else(|| "https://api.eve-scout.com/v2/public/signatures".to_string()),
-            public_url: public_url(nonempty("WS_PUBLIC_URL").as_deref(), &redirect_uri)?,
+            public_url: public,
+            allianceauth,
             web_sentry_dsn: nonempty("PUBLIC_SENTRY_DSN"),
             metrics_addr: nonempty("METRICS_ADDR"),
         })
@@ -216,6 +234,23 @@ fn seconds(key: &str, default: u64) -> Duration {
         .and_then(|v| v.parse().ok())
         .unwrap_or(default);
     Duration::from_secs(secs.max(1))
+}
+
+fn public_origin(config: &AllianceAuthConfig) -> String {
+    config.public_url().to_string()
+}
+
+/// EVE SSO credentials. Required for the default provider, optional once Alliance Auth
+/// is the one signing pilots in.
+fn eve_credential(
+    key: &'static str,
+    allianceauth: Option<&AllianceAuthConfig>,
+) -> Result<String, ConfigError> {
+    match nonempty(key) {
+        Some(value) => Ok(value),
+        None if allianceauth.is_some() => Ok("eve-sso-unconfigured".into()),
+        None => Err(ConfigError::Missing(key)),
+    }
 }
 
 fn discord_from_env() -> Option<DiscordConfig> {

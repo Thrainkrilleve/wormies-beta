@@ -25,6 +25,8 @@
 	import { cn } from '$lib/utils';
 	import Hint from '$lib/components/Hint.svelte';
 
+	const instanceQuery = createQuery(() => q.instance());
+	const allianceAuth = $derived(instanceQuery.data?.auth.provider === 'allianceauth');
 	const charactersQuery = createQuery(() => q.myCharacters());
 	const scopesQuery = createQuery(() => q.myScopes());
 	const characters = $derived(charactersQuery.data ?? []);
@@ -33,6 +35,7 @@
 	const error = $derived(loadError ? errorMessage(loadError) : null);
 	// Adding a character the instance does not let in comes back here, without it.
 	const refused = $derived(page.url.searchParams.get('refused') === '1');
+	const syncUrl = `/auth/login?link=true&return_to=${encodeURIComponent('/settings/characters')}`;
 
 	const act = apiAction(() => [key.me]);
 	const identity = createIdentityActions();
@@ -81,11 +84,11 @@
 				<Button
 					variant="outline"
 					size="sm"
-					href="/auth/login?link=true"
+					href={allianceAuth ? syncUrl : '/auth/login?link=true'}
 					data-testid="add-character"
 				>
 					<PlusIcon data-icon="inline-start" />
-					Add character
+					{allianceAuth ? 'Sync from Alliance Auth' : 'Add character'}
 				</Button>
 			</div>
 		</Card.Header>
@@ -182,8 +185,13 @@
 		<Card.Header>
 			<Card.Title>EVE permissions</Card.Title>
 			<Card.Description>
-				What EVE lets WormholeSystems read for the acting character. All optional, and revocable in
-				EVE's own settings at any time.
+				{#if allianceAuth}
+					Tracking scopes are granted in Alliance Auth. Signing in again refreshes the list from
+					there. Wormhole Systems does not keep an EVE refresh token in this mode.
+				{:else}
+					What EVE lets WormholeSystems read for the acting character. All optional, and revocable
+					in EVE's own settings at any time.
+				{/if}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col divide-y divide-border/40">
@@ -209,7 +217,7 @@
 							<CheckCircleIcon class="size-3.5" />
 							Granted
 						</span>
-					{:else if scope.optional}
+					{:else if scope.optional && !allianceAuth}
 						<Button
 							href={grantUrl([scope.scope])}
 							size="sm"
@@ -225,7 +233,7 @@
 				</div>
 			{/each}
 		</Card.Content>
-		{#if missing.length > 0}
+		{#if missing.length > 0 && !allianceAuth}
 			<Card.Footer class="flex-col items-start gap-2">
 				<Button href={grantUrl(missing.map((s) => s.scope))} size="sm" data-testid="grant-scopes">
 					Grant the {missing.length} missing

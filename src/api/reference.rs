@@ -93,9 +93,19 @@ pub async fn reference_counts(State(state): State<AppState>) -> ApiResult<Refere
 #[ts(export)]
 pub struct Instance {
     pub discord: DiscordCapability,
+    /// Which provider signs pilots in. EVE SSO unless Alliance Auth is configured.
+    pub auth: AuthCapability,
     /// The operator's site-wide banner, or `null`. Always the configured one: whether this
     /// visitor already dismissed it is a cookie the frontend reads while rendering.
     pub announcement: Option<crate::announcement::Announcement>,
+}
+
+#[derive(Debug, Serialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct AuthCapability {
+    pub provider: crate::config::AuthProviderKind,
+    /// What the settings pages call the provider.
+    pub label: String,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS, utoipa::ToSchema)]
@@ -140,6 +150,10 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Instance> {
             linking: state.discord.is_some(),
             bot: bot.is_some(),
             invite_url: bot.map(|d| bot_invite_url(&d.client_id)),
+        },
+        auth: AuthCapability {
+            provider: state.auth.kind(),
+            label: state.auth.label().to_string(),
         },
         announcement: state.announcement.as_deref().cloned(),
     }))

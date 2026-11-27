@@ -428,6 +428,8 @@ export function createApi(
 			del<null>(`/api/maps/${mapId}/alerts/${alertId}`),
 		searchAccessSubjects: (query: string, signal?: AbortSignal) =>
 			get<AccessSubject[]>(`/api/access-subjects/search?q=${encodeURIComponent(query)}`, signal),
+		listAaAccessSubjects: (signal?: AbortSignal) =>
+			get<AccessSubject[]>('/api/access-subjects/aa', signal),
 		setAccess: (cmd: SetAccess) => post<null>(`/api/maps/${cmd.map_id}/access/set`, cmd),
 		shareMap: (mapId: number) => post<string>(`/api/maps/${mapId}/share`, {}),
 		unshareMap: (mapId: number) => del<null>(`/api/maps/${mapId}/share`),

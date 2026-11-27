@@ -34,6 +34,44 @@ impl PgTokenStore {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Record scopes without a credential. Used when Alliance Auth holds the ESI refresh
+    /// token and only lends a short-lived access token. Replaces any previous row.
+    pub async fn save_scopes(&self, character_id: i64, scopes: &[String]) -> EsiResult<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            "DELETE FROM esi_tokens WHERE character_id = $1",
+            character_id
+        )
+        .execute(&mut *tx)
+        .await?;
+        let token_id = sqlx::query_scalar!(
+            "INSERT INTO esi_tokens (character_id, access_token, token_expires_at, refresh_token)
+             VALUES ($1, null, null, null) RETURNING id",
+            character_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !scopes.is_empty() {
+            sqlx::query!(
+                "with scopes as (
+                     insert into esi_scopes (name)
+                     select distinct unnest($2::text[])
+                     on conflict (name) do update set name = excluded.name
+                     returning id
+                 )
+                 insert into esi_token_scopes (token_id, scope_id)
+                 select $1, id from scopes
+                 on conflict do nothing",
+                token_id,
+                scopes,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
 }
 
 // Lets the `TokenStore` impl use `?` on sqlx errors directly.
@@ -61,10 +99,15 @@ impl TokenStore for PgTokenStore {
         if row.rejected_at.is_some() {
             return Err(EsiError::TokenRejected);
         }
+        // A null refresh token is a scope list written for Alliance Auth. EVE SSO has
+        // nothing to refresh, and the broker does not read this row.
+        let Some(refresh_token) = row.refresh_token else {
+            return Ok(None);
+        };
 
         Ok(Some(Token {
             access_token: row.access_token.unwrap_or_default(),
-            refresh_token: row.refresh_token,
+            refresh_token,
             // A null/absent expiry is treated as already expired (forces a refresh).
             expires_at: row
                 .token_expires_at

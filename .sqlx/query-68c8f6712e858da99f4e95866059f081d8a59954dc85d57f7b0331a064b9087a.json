@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update sessions set active_character_id = $2\n         where user_id = $1 and active_character_id <> all($3::bigint[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68c8f6712e858da99f4e95866059f081d8a59954dc85d57f7b0331a064b9087a"
+}

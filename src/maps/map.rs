@@ -8,8 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use sqlx::PgPool;
 
-use crate::allowlist::AffiliationAllowlist;
-
 use super::access::{owns_character, require_role};
 use super::command::{CommandOutput, Effect, EventActor, MapTx};
 use super::error::{MapError, Result};
@@ -158,30 +156,54 @@ impl CreateMap {
 /// Checked against the active character rather than every character on the account: an
 /// account holding a director and an alt in an NPC corporation should not let the alt
 /// create maps, and the active character is the one the map is created as (its owner).
+/// An Alliance Auth group on the rule is another way to qualify, checked against the
+/// account rather than one character.
 pub async fn may_create_map(
     pool: &PgPool,
     actor: Actor,
-    creators: &AffiliationAllowlist,
+    creators: &impl crate::allowlist::MapCreationRule,
 ) -> Result<bool> {
+    let list = creators.affiliation_allowlist();
+    let group = creators
+        .allianceauth_group()
+        .filter(|name| !name.is_empty());
     // Nothing configured means nothing changes, without a query for it.
-    if !creators.is_enforced() {
+    if !list.is_enforced() && group.is_none() {
         return Ok(true);
     }
-    let Some(character) = sqlx::query!(
-        "select corporation_id, alliance_id from characters where id = $1 and user_id = $2",
-        actor.character_id,
-        actor.user_id,
-    )
-    .fetch_optional(pool)
-    .await?
-    else {
+    if list.is_enforced() {
+        let Some(character) = sqlx::query!(
+            "select corporation_id, alliance_id from characters where id = $1 and user_id = $2",
+            actor.character_id,
+            actor.user_id,
+        )
+        .fetch_optional(pool)
+        .await?
+        else {
+            return Ok(false);
+        };
+        if list.allows(
+            actor.character_id,
+            character.corporation_id,
+            character.alliance_id,
+        ) {
+            return Ok(true);
+        }
+    }
+    let Some(group) = group else {
         return Ok(false);
     };
-    Ok(creators.allows(
-        actor.character_id,
-        character.corporation_id,
-        character.alliance_id,
-    ))
+    let member = sqlx::query_scalar!(
+        r#"select exists(
+               select 1 from user_aa_groups
+               where user_id = $1 and lower(name) = lower($2)
+           ) as "member!""#,
+        actor.user_id,
+        group,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(member)
 }
 
 /// Create a map and grant ownership to the acting character. Any authenticated user may
@@ -189,7 +211,7 @@ pub async fn may_create_map(
 pub async fn create_map(
     pool: &PgPool,
     actor: Actor,
-    creators: &AffiliationAllowlist,
+    creators: &impl crate::allowlist::MapCreationRule,
     cmd: CreateMap,
 ) -> Result<Map> {
     cmd.validate()?;
@@ -527,7 +549,18 @@ pub async fn read_map(
                    select 1 from map_access_live a
                    join characters c on c.id = $2
                    where a.map_id = $1
-                     and a.subject_id in (c.id, c.corporation_id, c.alliance_id)
+                     and (
+                       a.subject_id in (c.id, c.corporation_id, c.alliance_id)
+                       or (
+                         a.subject_type in ('aa_group', 'aa_state')
+                         and a.subject_id in (
+                           select subject_id from user_aa_groups where user_id = c.user_id
+                           union all
+                           select state_subject_id from user_aa_membership
+                           where user_id = c.user_id and state_subject_id is not null
+                         )
+                       )
+                     )
                ) as "has!""#,
                 cmd.map_id,
                 actor.character_id,

@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -23,8 +24,11 @@ env:
 jobs:
   build:
     name: ${{ matrix.image }} ${{ matrix.arch }}
-    # A fork has nowhere to push these.
-    if: github.repository_owner == 'WormholeSystems'
+    # Pull requests and any repo other than the upstream one build amd64 only, and never
+    # push. arm64 stays on the upstream publish path. The image name below is the upstream
+    # registry; push is off unless this is that repository and not a pull request, so a
+    # fork cannot publish there.
+    if: matrix.arch != 'arm64' || (github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -44,6 +48,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
+        if: github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -64,12 +69,13 @@ jobs:
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
           secrets: sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-          outputs: type=image,name=${{ env.PREFIX }}-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ env.PREFIX }}-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=${{ github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request' }}
           # The dependency layers are most of the API's build time; this keeps them.
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
 
       - name: Keep the digest for the merge
+        if: github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
@@ -77,6 +83,7 @@ jobs:
           touch "digests/${DIGEST#sha256:}"
 
       - uses: actions/upload-artifact@v4
+        if: github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request'
         with:
           name: digest-${{ matrix.image }}-${{ matrix.arch }}
           path: digests/*
@@ -86,6 +93,7 @@ jobs:
   merge:
     name: publish ${{ matrix.image }}
     needs: build
+    if: github.repository_owner == 'WormholeSystems' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       matrix:

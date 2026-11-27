@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into map_access (map_id, subject_type, subject_id, subject_name, role, expires_at)\n         values ($1, $2, $3, $4, $5, $6)\n         on conflict (map_id, subject_id)\n         do update set subject_type = excluded.subject_type,\n             subject_name = excluded.subject_name,\n             role = excluded.role,\n             -- $7 = was expires_at present at all: absent leaves the existing expiry,\n             -- a value (null included) replaces it.\n             expires_at = case when $7 then $6 else map_access.expires_at end",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "subject_type",
+            "kind": {
+              "Enum": [
+                "character",
+                "corporation",
+                "alliance",
+                "aa_group",
+                "aa_state"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Text",
+        {
+          "Custom": {
+            "name": "map_role",
+            "kind": {
+              "Enum": [
+                "viewer",
+                "member",
+                "manager",
+                "owner"
+              ]
+            }
+          }
+        },
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b7c0369bf11cb74bf73abfe522fe9229e2472f2e9046e2d8286aef9d463e55eb"
+}

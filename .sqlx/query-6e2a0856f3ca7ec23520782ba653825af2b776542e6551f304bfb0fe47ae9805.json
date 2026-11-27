@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select state_name from user_aa_membership\n                 where state_subject_id = $1 and state_name is not null limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_aa_membership",
+            "name": "state_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6e2a0856f3ca7ec23520782ba653825af2b776542e6551f304bfb0fe47ae9805"
+}

@@ -16,6 +16,7 @@ mod common;
 
 mod affiliation;
 mod alerts;
+mod allianceauth;
 mod auth_identity;
 mod background;
 mod character_scopes;

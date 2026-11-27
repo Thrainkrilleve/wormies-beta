@@ -16,17 +16,33 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use futures_util::future::BoxFuture;
+
 use super::Result;
 use super::scopes::Scope;
 use super::sso::{REFRESH_LEEWAY, Sso};
 use super::token::{Token, TokenStore};
 
+/// Where a character's ESI access token comes from when it is not an EVE SSO refresh
+/// token in `esi_tokens`. Alliance Auth implements this and returns a short-lived
+/// access token only. `None` on [`TokenCache`] keeps the EVE SSO path.
+pub trait CharacterTokenSource: Send + Sync {
+    fn character_token(&self, character_id: i64) -> BoxFuture<'_, Result<Token>>;
+}
+
 /// How often a cached token missing a wanted scope is checked against the store again.
 const SCOPE_RECHECK: Duration = Duration::from_secs(60);
 
-#[derive(Default)]
 pub struct TokenCache {
     slots: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Option<Cached>>>>>,
+    /// Set only for a provider that brokers access tokens. EVE SSO leaves it empty.
+    source: Option<Arc<dyn CharacterTokenSource + Send + Sync>>,
+}
+
+impl Default for TokenCache {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 struct Cached {
@@ -43,7 +59,18 @@ impl std::fmt::Debug for TokenCache {
 
 impl TokenCache {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            slots: Mutex::new(HashMap::new()),
+            source: None,
+        }
+    }
+
+    /// Cache in front of `source`. The EVE SSO arguments of [`Self::token`] are unused.
+    pub fn with_source(source: Arc<dyn CharacterTokenSource + Send + Sync>) -> Self {
+        Self {
+            slots: Mutex::new(HashMap::new()),
+            source: Some(source),
+        }
     }
 
     /// `character_id`'s token, valid for at least [`REFRESH_LEEWAY`]. `wanted` are the
@@ -73,8 +100,13 @@ impl TokenCache {
             }
         }
         // Back to the store, which also picks up a token somebody else refreshed or a new
-        // login replaced since we cached ours.
-        let token = sso.stored_token(store, character_id).await?;
+        // login replaced since we cached ours. A broker skips the store: it has no
+        // refresh token to load or save.
+        let token = if let Some(source) = &self.source {
+            source.character_token(character_id).await?
+        } else {
+            sso.stored_token(store, character_id).await?
+        };
         *slot = Some(Cached {
             token: token.clone(),
             loaded_at: Instant::now(),

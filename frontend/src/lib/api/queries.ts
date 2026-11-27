@@ -213,6 +213,11 @@ export const q = {
 			queryKey: ['search', 'access-subjects', term],
 			queryFn: ({ signal }) => api.searchAccessSubjects(term, signal),
 		}),
+	aaAccessSubjects: () =>
+		queryOptions({
+			queryKey: ['access-subjects', 'aa'],
+			queryFn: ({ signal }) => api.listAaAccessSubjects(signal),
+		}),
 
 	effectModifiers: (name: string, wormholeClassId: number) =>
 		queryOptions({
