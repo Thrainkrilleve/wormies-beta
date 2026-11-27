@@ -63,6 +63,47 @@ impl AffiliationAllowlist {
     }
 }
 
+/// Who may create maps. The affiliation list is the EVE SSO rule. An Alliance Auth
+/// group is an additional way to qualify when that provider is configured.
+pub trait MapCreationRule {
+    fn affiliation_allowlist(&self) -> &AffiliationAllowlist;
+    fn allianceauth_group(&self) -> Option<&str> {
+        None
+    }
+}
+
+impl MapCreationRule for AffiliationAllowlist {
+    fn affiliation_allowlist(&self) -> &AffiliationAllowlist {
+        self
+    }
+}
+
+/// Affiliation list plus the optional Alliance Auth group that may also create maps.
+#[derive(Debug, Clone, Default)]
+pub struct CreatorRule {
+    pub affiliations: AffiliationAllowlist,
+    pub allianceauth_group: Option<String>,
+}
+
+impl MapCreationRule for CreatorRule {
+    fn affiliation_allowlist(&self) -> &AffiliationAllowlist {
+        &self.affiliations
+    }
+
+    fn allianceauth_group(&self) -> Option<&str> {
+        self.allianceauth_group.as_deref()
+    }
+}
+
+impl From<AffiliationAllowlist> for CreatorRule {
+    fn from(affiliations: AffiliationAllowlist) -> Self {
+        Self {
+            affiliations,
+            allianceauth_group: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

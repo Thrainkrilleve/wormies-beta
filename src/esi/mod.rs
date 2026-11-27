@@ -38,7 +38,7 @@ pub use {
     status::TranquilityStatus,
     structures::{CorporationStructure, Notification},
     token::{Token, TokenStore},
-    token_cache::TokenCache,
+    token_cache::{CharacterTokenSource, TokenCache},
 };
 
 pub const BASE_URL: &str = "https://esi.evetech.net";

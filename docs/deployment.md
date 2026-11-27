@@ -435,8 +435,9 @@ caddy`; a certificate file replaced in place needs `docker compose restart caddy
 | `HTTP_PORT`, `HTTPS_PORT` | What Caddy publishes. 80 and 443 in production. |
 | `WS_TLS` | Where Caddy's certificate comes from: `acme`, `files`, `internal` or `off`. See [Certificates](#certificates). |
 | `WS_CONTACT_NAME`, `WS_CONTACT_EMAIL` | Who runs this install. Every request to ESI, zKillboard and EVE Ref carries them, which is how those services tell operators apart and reach you. The server refuses to start without them. |
-| `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET` | The SSO application. |
-| `EVE_REDIRECT_URI` | Derived from the domain; must match the application exactly. |
+| `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET` | The SSO application. Optional when Alliance Auth is the provider. |
+| `EVE_REDIRECT_URI` | Derived from the domain; must match the application exactly. Optional in Alliance Auth mode. |
+| `AA_BASE_URL`, `AA_CLIENT_ID`, `AA_CLIENT_SECRET` | Set all three to sign in through Alliance Auth. See [Alliance Auth](allianceauth.md). |
 | `POSTGRES_PASSWORD` | Bundled database only. Generated once. Changing it means changing it in Postgres too. |
 | `WS_IMAGES` | `pull` the published images or `build` them here. Missing means build. |
 | `WS_VERSION`, `WS_IMAGE_PREFIX` | Which published images: the tag (`main`) and where they live. |
@@ -444,7 +445,7 @@ caddy`; a certificate file replaced in place needs `docker compose restart caddy
 | `WS_DATABASE_URL` | External only: the Postgres to use, as the containers reach it. |
 | `WS_DATABASE_NETWORK` | External only, optional: the Docker network the database is on. |
 | `WS_PROXY` | `caddy`, `router`, `network` or `ports`. |
-| `WS_PUBLIC_URL` | The address people open, when it is not `https://WS_DOMAIN`; the callbacks and the links in Discord alerts derive from it. |
+| `WS_PUBLIC_URL` | The address people open, when it is not `https://WS_DOMAIN`. Required for Alliance Auth: the callback is `{WS_PUBLIC_URL}/auth/allianceauth/callback`. |
 | `WS_PROXY_NETWORK` | `router` and `network`: the Docker network your proxy finds the app on. |
 | `WS_ROUTER_PORT` | `router` on the host: Caddy's loopback port. |
 | `WS_API_PORT`, `WS_WEB_PORT` | `ports`: the API's and the frontend's loopback ports. |
@@ -487,6 +488,10 @@ alliance's page at zKillboard or EVE Who. Empty, the default, lets everyone in.
 It is read when the API starts, so restart it after a change (`docker compose up -d api`).
 An entry that is not a number stops the API from starting rather than being skipped, since
 a list that is only a typo would otherwise read as empty and let everyone in.
+
+`ALLOWED_AFFILIATION_IDS` applies only when pilots sign in with EVE SSO. An Alliance Auth
+install gates login with `wormholesystems.access_wormholesystems` (or `AA_ALLOWED_GROUPS` /
+`AA_ALLOWED_STATES`) instead. See [Alliance Auth](allianceauth.md).
 
 The check is at login only. Somebody who is already signed in keeps their session until it
 runs out (30 days) or they log out, and characters already on an account stay on it. To

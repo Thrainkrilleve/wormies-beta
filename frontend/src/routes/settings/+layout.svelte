@@ -5,10 +5,16 @@
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import MessageCircleIcon from '@lucide/svelte/icons/message-circle';
 
+	import { createQuery } from '@tanstack/svelte-query';
+
 	import SettingsShell from '$lib/components/settings/SettingsShell.svelte';
 	import type { Section } from '$lib/components/settings/SettingsShell.svelte';
+	import { q } from '$lib/api/queries';
 
-	let { children }: { children: import('svelte').Snippet } = $props();
+	let { children: page }: { children: import('svelte').Snippet } = $props();
+
+	const instanceQuery = createQuery(() => q.instance());
+	const authLabel = $derived(instanceQuery.data?.auth.label);
 
 	const sections: Section[] = [
 		{
@@ -44,5 +50,12 @@
 	back={{ href: '/maps', label: 'Back to your maps' }}
 	{sections}
 >
-	{@render children()}
+	{#snippet children()}
+		{#if authLabel}
+			<p class="mb-4 text-xs text-muted-foreground" data-testid="auth-provider">
+				Sign-in: {authLabel}
+			</p>
+		{/if}
+		{@render page()}
+	{/snippet}
 </SettingsShell>

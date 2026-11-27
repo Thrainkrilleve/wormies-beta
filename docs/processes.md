@@ -3,6 +3,15 @@
 Scheduled / background work the server runs outside of request handling. One section
 per job: its purpose, triggers, and the data it touches.
 
+## Alliance Auth membership
+
+When sign-in is Alliance Auth (`docs/allianceauth.md`), each account's groups and state
+are stored at login and refreshed on `AA_MEMBERSHIP_REFRESH_SECS` (hourly by default),
+the same shape as the affiliation refresh. The pass spends the stored OIDC refresh token
+on userinfo and writes a rotated refresh token back before it touches membership. The
+access token from that call is not kept. A refused refresh leaves the last membership in
+place. A userinfo that no longer passes the permission gate ends that account's sessions.
+
 ## Affiliation refresh
 
 Keeps each [`characters`](./database/authentication.md#characters) row's

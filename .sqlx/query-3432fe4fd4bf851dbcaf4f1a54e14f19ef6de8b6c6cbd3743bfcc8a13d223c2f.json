@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists(\n                   select 1 from map_access_live a\n                   join characters c on c.id = $2\n                   where a.map_id = $1\n                     and (\n                       a.subject_id in (c.id, c.corporation_id, c.alliance_id)\n                       or (\n                         a.subject_type in ('aa_group', 'aa_state')\n                         and a.subject_id in (\n                           select subject_id from user_aa_groups where user_id = c.user_id\n                           union all\n                           select state_subject_id from user_aa_membership\n                           where user_id = c.user_id and state_subject_id is not null\n                         )\n                       )\n                     )\n               ) as \"has!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3432fe4fd4bf851dbcaf4f1a54e14f19ef6de8b6c6cbd3743bfcc8a13d223c2f"
+}

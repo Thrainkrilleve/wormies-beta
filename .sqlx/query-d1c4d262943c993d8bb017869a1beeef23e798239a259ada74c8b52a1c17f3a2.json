@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into oauth_login_flows\n             (state, kind, link_user_id, redirect_to, code_verifier, expires_at)\n         values ($1, $2, $3, $4, $5, now() + interval '10 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1c4d262943c993d8bb017869a1beeef23e798239a259ada74c8b52a1c17f3a2"
+}

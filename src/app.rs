@@ -42,8 +42,11 @@ pub struct AppState {
     /// and whose characters join an account; a session already open runs out as usual.
     pub allowed_logins: crate::allowlist::AffiliationAllowlist,
     /// Who may create maps, independent of who may log in: an instance can admit a whole
-    /// alliance while only its leadership creates maps.
-    pub map_creators: crate::allowlist::AffiliationAllowlist,
+    /// alliance while only its leadership creates maps. An Alliance Auth group is an
+    /// alternative way to qualify when that provider is configured.
+    pub map_creators: crate::allowlist::CreatorRule,
+    /// EVE SSO, or Alliance Auth when that provider is configured.
+    pub auth: AuthMode,
     /// Which maps may be split into tabs.
     pub tabs: crate::maps::tabs::TabsFor,
     /// The site-wide banner, if the operator set one.
@@ -52,6 +55,29 @@ pub struct AppState {
     pub eve_scout: Arc<crate::integrations::eve_scout::EveScout>,
     /// Where the browser's error reports go, when the operator set a DSN for them.
     pub sentry_tunnel: Option<Arc<crate::telemetry::tunnel::Tunnel>>,
+}
+
+/// Which provider signed the session in. The ESI token cache follows the same choice.
+#[derive(Clone, Debug)]
+pub enum AuthMode {
+    EveSso,
+    AllianceAuth(Arc<crate::allianceauth::Client>),
+}
+
+impl AuthMode {
+    pub fn kind(&self) -> crate::config::AuthProviderKind {
+        match self {
+            Self::EveSso => crate::config::AuthProviderKind::EveSso,
+            Self::AllianceAuth(_) => crate::config::AuthProviderKind::AllianceAuth,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::EveSso => "EVE SSO",
+            Self::AllianceAuth(_) => "Alliance Auth",
+        }
+    }
 }
 
 /// Whether cookies are marked `Secure`, so a browser only sends them over HTTPS.
@@ -91,6 +117,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/auth/login", get(crate::auth::login))
         .route("/auth/callback", get(crate::auth::callback))
+        .route("/auth/allianceauth/login", get(crate::allianceauth::begin))
+        .route(
+            "/auth/allianceauth/callback",
+            get(crate::allianceauth::callback),
+        )
         .route("/auth/logout", get(crate::auth::logout))
         // Discord: linking an account, and the bot's interaction endpoint.
         .route("/discord/connect", get(crate::discord::link::connect))
@@ -129,12 +160,30 @@ pub async fn serve(config: Config) {
     }
     // Read before the config is consumed: the callback URL is what says whether anyone
     // reaches this over HTTPS, which decides whether the session cookie may be `Secure`.
-    let secure_cookies = config.sso.redirect_uri.starts_with("https://");
-    let sso = Arc::new(
-        Sso::discover(crate::user_agent::client(), config.sso.clone())
-            .await
-            .expect("could not reach the EVE SSO: check your network connection"),
-    );
+    let secure_cookies = if config.allianceauth.is_some() {
+        config.public_url.starts_with("https://")
+    } else {
+        config.sso.redirect_uri.starts_with("https://")
+    };
+    let http = crate::user_agent::client();
+    let (sso, auth, tokens) = if let Some(aa) = config.allianceauth.clone() {
+        let (client, broker) = crate::allianceauth::connect(http.clone(), aa).await.expect(
+            "could not reach Alliance Auth. Check AA_BASE_URL and that this host can open it",
+        );
+        tracing::info!(base = %client.config.base_url, "sign-in: Alliance Auth");
+        (
+            Arc::new(Sso::stub(http, config.sso.clone())),
+            AuthMode::AllianceAuth(client),
+            Arc::new(TokenCache::with_source(broker)),
+        )
+    } else {
+        let sso = Arc::new(
+            Sso::discover(http, config.sso.clone())
+                .await
+                .expect("could not reach the EVE SSO: check your network connection"),
+        );
+        (sso, AuthMode::EveSso, Arc::new(TokenCache::new()))
+    };
     if config.esi_base_url != crate::esi::BASE_URL {
         tracing::info!("ESI: {}", config.esi_base_url);
     }
@@ -151,8 +200,10 @@ pub async fn serve(config: Config) {
         crate::telemetry::metrics::serve(addr, db.clone()).await;
     }
     let user_hub = crate::realtime::UserHub::new();
-    let tokens = Arc::new(TokenCache::new());
     let server = start_background(&config, &db, &sso, &tokens, &esi, &user_hub).await;
+    if let AuthMode::AllianceAuth(client) = &auth {
+        crate::allianceauth::start_refresh(db.clone(), Arc::clone(client), esi.clone());
+    }
 
     let state = AppState {
         sso,
@@ -165,7 +216,14 @@ pub async fn serve(config: Config) {
         secure_cookies,
         backgrounds: crate::maps::BackgroundStore::new(config.uploads_dir),
         allowed_logins: config.allowed_logins,
-        map_creators: config.map_creators,
+        map_creators: crate::allowlist::CreatorRule {
+            affiliations: config.map_creators,
+            allianceauth_group: config
+                .allianceauth
+                .as_ref()
+                .and_then(|aa| aa.map_creator_group.clone()),
+        },
+        auth,
         tabs: config.tabs,
         announcement: config.announcement.map(Arc::new),
         eve_scout: Arc::new(crate::integrations::eve_scout::EveScout::new(

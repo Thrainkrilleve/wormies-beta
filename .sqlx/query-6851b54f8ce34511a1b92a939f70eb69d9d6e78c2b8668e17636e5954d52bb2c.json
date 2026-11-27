@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update characters set is_preferred = true\n         where id = $1 and user_id = $2\n           and not exists (select 1 from characters where user_id = $2 and is_preferred)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6851b54f8ce34511a1b92a939f70eb69d9d6e78c2b8668e17636e5954d52bb2c"
+}

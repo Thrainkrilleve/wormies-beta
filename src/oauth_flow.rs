@@ -26,6 +26,8 @@ pub enum FlowKind {
     EveLogin,
     /// Linking the signed-in account to a Discord account.
     DiscordLink,
+    /// Signing in through Alliance Auth.
+    AllianceAuth,
 }
 
 impl FlowKind {
@@ -33,6 +35,7 @@ impl FlowKind {
         match self {
             FlowKind::EveLogin => "eve_login",
             FlowKind::DiscordLink => "discord_link",
+            FlowKind::AllianceAuth => "allianceauth",
         }
     }
 
@@ -42,6 +45,7 @@ impl FlowKind {
         match self {
             FlowKind::EveLogin => "ws_oauth_eve",
             FlowKind::DiscordLink => "ws_oauth_discord",
+            FlowKind::AllianceAuth => "ws_oauth_aa",
         }
     }
 }
@@ -88,6 +92,8 @@ pub async fn signed_in_as(pool: &PgPool, jar: &CookieJar, user_id: i64) -> bool 
 pub struct Flow {
     pub link_user_id: Option<i64>,
     pub redirect_to: Option<String>,
+    /// PKCE verifier, set for Alliance Auth and empty for the flows that do not use it.
+    pub code_verifier: Option<String>,
 }
 
 /// Record a new handshake and return its `state`, good for ten minutes.
@@ -101,17 +107,32 @@ pub async fn start(
     link_user_id: Option<i64>,
     redirect_to: Option<&str>,
 ) -> sqlx::Result<String> {
+    start_with_verifier(pool, kind, link_user_id, redirect_to, "").await
+}
+
+/// [`start`], remembering a PKCE verifier for the callback. An empty verifier is stored
+/// as null, which is what the flows that do not use PKCE want.
+pub async fn start_with_verifier(
+    pool: &PgPool,
+    kind: FlowKind,
+    link_user_id: Option<i64>,
+    redirect_to: Option<&str>,
+    code_verifier: &str,
+) -> sqlx::Result<String> {
     sqlx::query!("delete from oauth_login_flows where expires_at <= now()")
         .execute(pool)
         .await?;
     let state = Uuid::new_v4().to_string();
+    let verifier = (!code_verifier.is_empty()).then_some(code_verifier);
     sqlx::query!(
-        "insert into oauth_login_flows (state, kind, link_user_id, redirect_to, expires_at)
-         values ($1, $2, $3, $4, now() + interval '10 minutes')",
+        "insert into oauth_login_flows
+             (state, kind, link_user_id, redirect_to, code_verifier, expires_at)
+         values ($1, $2, $3, $4, $5, now() + interval '10 minutes')",
         state,
         kind.as_str(),
         link_user_id,
         redirect_to,
+        verifier,
     )
     .execute(pool)
     .await?;
@@ -125,7 +146,7 @@ pub async fn consume(pool: &PgPool, kind: FlowKind, state: &str) -> sqlx::Result
     let row = sqlx::query!(
         "delete from oauth_login_flows
          where state = $1 and kind = $2 and expires_at > now()
-         returning link_user_id, redirect_to",
+         returning link_user_id, redirect_to, code_verifier",
         state,
         kind.as_str(),
     )
@@ -134,5 +155,6 @@ pub async fn consume(pool: &PgPool, kind: FlowKind, state: &str) -> sqlx::Result
     Ok(row.map(|r| Flow {
         link_user_id: r.link_user_id,
         redirect_to: r.redirect_to,
+        code_verifier: r.code_verifier,
     }))
 }

@@ -14,7 +14,7 @@ a role. The **owner** is just a `role = owner` row here; there is no `owner_id`.
 |----------------|-------------|-----------------------------------------------|
 | `id`           | pk          |                                               |
 | `map_id`       | fk maps     |                                               |
-| `subject_type` | enum        | `character`, `corporation`, `alliance`        |
+| `subject_type` | enum        | `character`, `corporation`, `alliance`, `aa_group`, `aa_state` |
 | `subject_id`   | bigint      | EVE id of the character/corp/alliance         |
 | `role`         | enum        | `viewer`, `member`, `manager`, `owner`        |
 | `created_at`   | timestamptz |                                               |
@@ -50,9 +50,10 @@ a role. The **owner** is just a `role = owner` row here; there is no `owner_id`.
   owner" invariant; see [`maps`](./mapping.md#maps)).
 - **Access check:** a user may access a map if, for any of their characters, that
   character's id, `corporation_id`, or `alliance_id` matches a `map_access` row's
-  `subject_id`. The match is uniform — owner is no longer a special case.
-- The user's **effective role** is the highest they match across all their characters
-  (owner > manager > member > viewer).
+  `subject_id`, or if an `aa_group` / `aa_state` grant matches the Alliance Auth
+  membership stored for that user. The match is uniform — owner is no longer a special case.
+- The user's **effective role** is the highest they match across characters, corporations,
+  alliances, groups and states (owner > manager > member > viewer).
 - Both are views, so no query spells them out again: `user_subjects (user_id,
   subject_id)` is every id a user's grants can name, and `map_user_roles (map_id,
   user_id, role)` is their effective role on each map, over live grants only

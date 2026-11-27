@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select a.subject_type as \"subject_type!: SubjectType\",\n                  a.subject_id as \"subject_id!\",\n                  coalesce(c.name, corp.name, al.name) as \"name?\",\n                  a.role as \"role!: Role\",\n                  a.expires_at\n           from map_access_live a\n           left join characters c\n             on a.subject_type = 'character' and c.id = a.subject_id\n           left join corporations corp\n             on a.subject_type = 'corporation' and corp.id = a.subject_id\n           left join alliances al\n             on a.subject_type = 'alliance' and al.id = a.subject_id\n           where a.map_id = $1\n           order by\n             case a.role\n               when 'owner' then 0 when 'manager' then 1\n               when 'member' then 2 else 3\n             end,\n             coalesce(c.name, corp.name, al.name)",
+  "query": "select a.subject_type as \"subject_type!: SubjectType\",\n                  a.subject_id as \"subject_id!\",\n                  coalesce(c.name, corp.name, al.name, a.subject_name) as \"name?\",\n                  a.role as \"role!: Role\",\n                  a.expires_at\n           from map_access_live a\n           left join characters c\n             on a.subject_type = 'character' and c.id = a.subject_id\n           left join corporations corp\n             on a.subject_type = 'corporation' and corp.id = a.subject_id\n           left join alliances al\n             on a.subject_type = 'alliance' and al.id = a.subject_id\n           where a.map_id = $1\n           order by\n             case a.role\n               when 'owner' then 0 when 'manager' then 1\n               when 'member' then 2 else 3\n             end,\n             coalesce(c.name, corp.name, al.name, a.subject_name)",
   "describe": {
     "columns": [
       {
@@ -13,7 +13,9 @@
               "Enum": [
                 "character",
                 "corporation",
-                "alliance"
+                "alliance",
+                "aa_group",
+                "aa_state"
               ]
             }
           }
@@ -90,5 +92,5 @@
       true
     ]
   },
-  "hash": "28000709acb2e3cf8ffec64b5daa8a2149af9ebe72792876c438327d27d2873c"
+  "hash": "281568d15a3baba7c7384db6e873e63ffc10e68121a7ed22710eba7e9607f8f8"
 }

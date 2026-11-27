@@ -10,6 +10,41 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access-subjects/aa": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "`GET /api/access-subjects/aa`: Alliance Auth groups and states already seen on a\nlogin, so a map can grant them without typing a name the server has not hashed.",
+        "operationId": "list_aa_access_subjects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessSubject"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/access-subjects/search": {
       "get": {
         "tags": [
@@ -7235,6 +7270,30 @@
           }
         }
       },
+      "AuthCapability": {
+        "type": "object",
+        "required": [
+          "provider",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What the settings pages call the provider."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/AuthProviderKind"
+          }
+        }
+      },
+      "AuthProviderKind": {
+        "type": "string",
+        "description": "Which provider signs pilots in. EVE SSO unless Alliance Auth is fully configured.",
+        "enum": [
+          "eve_sso",
+          "allianceauth"
+        ]
+      },
       "BTreeMap": {
         "type": "object",
         "additionalProperties": {
@@ -8109,7 +8168,8 @@
         "type": "object",
         "description": "What this deployment can actually do, so the interface can say what is switched off\nrather than offering something that will quietly never arrive. Self-hosters configure\nDiscord separately from the rest, and most of them do not configure it at all.",
         "required": [
-          "discord"
+          "discord",
+          "auth"
         ],
         "properties": {
           "announcement": {
@@ -8122,6 +8182,10 @@
                 "description": "The operator's site-wide banner, or `null`. Always the configured one: whether this\nvisitor already dismissed it is a cookie the frontend reads while rendering."
               }
             ]
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthCapability",
+            "description": "Which provider signs pilots in. EVE SSO unless Alliance Auth is configured."
           },
           "discord": {
             "$ref": "#/components/schemas/DiscordCapability"
@@ -12596,11 +12660,13 @@
       },
       "SubjectType": {
         "type": "string",
-        "description": "What an access grant targets. EVE ids are globally unique across the three.",
+        "description": "What an access grant targets.\n\nCharacter, corporation and alliance ids are EVE ids, globally unique across the\nthree. `aa_group` and `aa_state` name an Alliance Auth group or state; their\n`subject_id` is a stable negative hash of that name, not an EVE id.",
         "enum": [
           "character",
           "corporation",
-          "alliance"
+          "alliance",
+          "aa_group",
+          "aa_state"
         ]
       },
       "SystemDetails": {

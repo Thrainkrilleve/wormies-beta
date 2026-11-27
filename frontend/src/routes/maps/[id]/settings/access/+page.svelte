@@ -24,12 +24,22 @@
 	import GrantForm from './GrantForm.svelte';
 	import { mapSettings } from '../context.svelte';
 	import Hint from '$lib/components/Hint.svelte';
+	import * as Select from '$lib/components/ui/select';
+	import type { AccessSubject } from '$lib/api/types/AccessSubject';
+	import type { Role } from '$lib/api/types/Role';
 
 	const ctx = mapSettings();
 	const mapId = $derived(ctx.mapId);
 	const view = $derived(ctx.view);
 	const accessQuery = createQuery(() => q.listAccess(mapId));
 	const access = $derived(accessQuery.data ?? []);
+	const instanceQuery = createQuery(() => q.instance());
+	const allianceAuth = $derived(instanceQuery.data?.auth.provider === 'allianceauth');
+	const aaSubjectsQuery = createQuery(() => ({
+		...q.aaAccessSubjects(),
+		enabled: allianceAuth,
+	}));
+	const aaSubjects = $derived(aaSubjectsQuery.data ?? []);
 
 	const canManage = $derived(ctx.canManage);
 
@@ -126,19 +136,95 @@
 
 	// Grants change the access list, and rotating the share link changes the view.
 	const act = apiAction(() => [key.access(mapId), key.mapView(mapId)]);
+
+	let aaPick = $state('');
+	let aaRole = $state<Role>('member');
+	const aaPicked = $derived(
+		aaSubjects.find((subject) => `${subject.subject_type}:${subject.subject_id}` === aaPick) ??
+			null,
+	);
+	const KIND: Record<AccessSubject['subject_type'], string> = {
+		character: 'character',
+		corporation: 'corporation',
+		alliance: 'alliance',
+		aa_group: 'group',
+		aa_state: 'state',
+	};
+
+	function grantAa() {
+		if (!aaPicked) return;
+		const subject = aaPicked;
+		void act
+			.mutateAsync(() =>
+				api.setAccess({
+					map_id: mapId,
+					subject_type: subject.subject_type,
+					subject_id: subject.subject_id,
+					role: aaRole,
+					expires_at: null,
+				}),
+			)
+			.then(() => {
+				aaPick = '';
+			});
+	}
 </script>
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title>Access</Card.Title>
-		<Card.Description>Granting a corporation or alliance covers every pilot in it.</Card.Description
-		>
+		<Card.Description>
+			Granting a corporation or alliance covers every pilot in it.
+			{#if allianceAuth}
+				A group or state covers everyone Alliance Auth currently has in it.
+			{/if}
+		</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
 		{#if canManage}
 			<GrantForm
 				ongrant={(grant) => act.mutateAsync(() => api.setAccess({ map_id: mapId, ...grant }))}
 			/>
+			{#if allianceAuth}
+				<div class="flex flex-col gap-2" data-testid="aa-grant">
+					<label class="text-sm font-medium" for="aa-subject">Alliance Auth group or state</label>
+					<div class="flex items-center gap-2">
+						<Select.Root type="single" bind:value={aaPick}>
+							<Select.Trigger id="aa-subject" class="min-w-0 flex-1" data-testid="aa-subject">
+								{aaPicked ? `${aaPicked.name} (${KIND[aaPicked.subject_type]})` : 'Choose a group or state'}
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each aaSubjects as subject (`${subject.subject_type}:${subject.subject_id}`)}
+										<Select.Item
+											value={`${subject.subject_type}:${subject.subject_id}`}
+											label={subject.name}
+										>
+											{subject.name}
+											<span class="text-muted-foreground">{KIND[subject.subject_type]}</span>
+										</Select.Item>
+									{:else}
+										<div class="px-2 py-1.5 text-xs text-muted-foreground">
+											None yet. They show up after someone signs in through Alliance Auth.
+										</div>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+						<Select.Root type="single" bind:value={aaRole}>
+							<Select.Trigger class="w-32" data-testid="aa-role">{ROLE_LABEL[aaRole]}</Select.Trigger>
+							<Select.Content>
+								{#each ['viewer', 'member', 'manager'] as role (role)}
+									<Select.Item value={role} label={ROLE_LABEL[role as Role]}
+										>{ROLE_LABEL[role as Role]}</Select.Item
+									>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+						<Button onclick={grantAa} disabled={!aaPicked} data-testid="aa-grant-button">Grant</Button>
+					</div>
+				</div>
+			{/if}
 		{/if}
 
 		<div class="flex items-center gap-2">

@@ -13,7 +13,9 @@
               "Enum": [
                 "character",
                 "corporation",
-                "alliance"
+                "alliance",
+                "aa_group",
+                "aa_state"
               ]
             }
           }

@@ -5,7 +5,6 @@
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use crate::allowlist::AffiliationAllowlist;
 use crate::db::PgTokenStore;
 use crate::esi::{EsiClient, EsiError, Scope, Sso, TokenCache};
 use crate::maps::Actor;
@@ -100,7 +99,7 @@ pub struct ScopeStatus {
 pub async fn summary(
     pool: &PgPool,
     actor: Actor,
-    map_creators: &AffiliationAllowlist,
+    map_creators: &impl crate::allowlist::MapCreationRule,
 ) -> Result<Option<CharacterSummary>> {
     let name = sqlx::query_scalar!(
         "select name from characters where id = $1",

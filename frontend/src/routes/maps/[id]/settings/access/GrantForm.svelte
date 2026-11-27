@@ -136,13 +136,15 @@
 									onSelect={() => choose(m)}
 									data-testid="grant-match"
 								>
-									<EveImage
-										kind={m.subject_type}
-										id={m.subject_id}
-										size={64}
-										title={m.name}
-										class="size-6 rounded-sm"
-									/>
+									{#if m.subject_type === 'character' || m.subject_type === 'corporation' || m.subject_type === 'alliance'}
+										<EveImage
+											kind={m.subject_type}
+											id={m.subject_id}
+											size={64}
+											title={m.name}
+											class="size-6 rounded-sm"
+										/>
+									{/if}
 									<span class="flex-1 truncate">{m.name}</span>
 									{#if m.ticker}
 										<span class="text-xs text-muted-foreground">[{m.ticker}]</span>

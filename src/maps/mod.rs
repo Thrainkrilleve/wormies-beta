@@ -109,11 +109,17 @@ text_enum! {
 }
 
 text_enum! {
-    /// What an access grant targets. EVE ids are globally unique across the three.
+    /// What an access grant targets.
+    ///
+    /// Character, corporation and alliance ids are EVE ids, globally unique across the
+    /// three. `aa_group` and `aa_state` name an Alliance Auth group or state; their
+    /// `subject_id` is a stable negative hash of that name, not an EVE id.
     pub enum SubjectType as "subject_type" {
         Character => "character",
         Corporation => "corporation",
         Alliance => "alliance",
+        AaGroup => "aa_group",
+        AaState => "aa_state",
     }
 }
 

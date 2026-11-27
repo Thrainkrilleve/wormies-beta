@@ -3,12 +3,39 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 use super::command::{EventActor, MapTx};
 use super::error::{MapError, Result};
 use super::{Actor, Role, SubjectType};
 use crate::realtime::MapEvent;
+
+/// Stable negative id for an Alliance Auth group or state name.
+///
+/// EVE ids are positive, so the sign bit keeps the two from ever colliding, and the
+/// existing unique `(map_id, subject_id)` still identifies the grant. `None` for the
+/// EVE subject types, which already are ids.
+pub fn named_subject_id(kind: SubjectType, name: &str) -> Option<i64> {
+    let label = match kind {
+        SubjectType::AaGroup => "aa_group",
+        SubjectType::AaState => "aa_state",
+        SubjectType::Character | SubjectType::Corporation | SubjectType::Alliance => return None,
+    };
+    Some(stable_negative_id(label, name))
+}
+
+fn stable_negative_id(label: &str, name: &str) -> i64 {
+    let mut hasher = Sha256::new();
+    hasher.update(label.as_bytes());
+    hasher.update([0]);
+    hasher.update(name.trim().to_lowercase().as_bytes());
+    let digest = hasher.finalize();
+    let mut raw = [0_u8; 8];
+    raw.copy_from_slice(&digest[..8]);
+    let signed = i64::from_be_bytes(raw) | i64::MIN;
+    if signed == i64::MIN { -1 } else { signed }
+}
 
 /// The user's effective role on a map: the highest role they match across *all* their
 /// characters (a character's own id, its corporation, or its alliance), as the
@@ -191,7 +218,7 @@ pub async fn list_access(pool: &PgPool, actor: Actor, map_id: i64) -> Result<Vec
         // The view widens every column to nullable; the table it reads does not.
         r#"select a.subject_type as "subject_type!: SubjectType",
                   a.subject_id as "subject_id!",
-                  coalesce(c.name, corp.name, al.name) as "name?",
+                  coalesce(c.name, corp.name, al.name, a.subject_name) as "name?",
                   a.role as "role!: Role",
                   a.expires_at
            from map_access_live a
@@ -207,7 +234,7 @@ pub async fn list_access(pool: &PgPool, actor: Actor, map_id: i64) -> Result<Vec
                when 'owner' then 0 when 'manager' then 1
                when 'member' then 2 else 3
              end,
-             coalesce(c.name, corp.name, al.name)"#,
+             coalesce(c.name, corp.name, al.name, a.subject_name)"#,
         map_id,
     )
     .fetch_all(pool)
@@ -248,17 +275,30 @@ pub async fn set_access(pool: &PgPool, actor: Actor, cmd: SetAccess) -> Result<(
             "ownership is transferred, not granted".into(),
         ));
     }
+    let subject_name = aa_grant_name(&mut tx, cmd.map_id, cmd.subject_type, cmd.subject_id).await?;
+    if matches!(
+        cmd.subject_type,
+        SubjectType::AaGroup | SubjectType::AaState
+    ) && subject_name.is_none()
+    {
+        return Err(MapError::Validation(
+            "unknown Alliance Auth group or state".into(),
+        ));
+    }
     sqlx::query!(
-        "insert into map_access (map_id, subject_type, subject_id, role, expires_at)
-         values ($1, $2, $3, $4, $5)
+        "insert into map_access (map_id, subject_type, subject_id, subject_name, role, expires_at)
+         values ($1, $2, $3, $4, $5, $6)
          on conflict (map_id, subject_id)
-         do update set subject_type = excluded.subject_type, role = excluded.role,
-             -- $6 = was expires_at present at all: absent leaves the existing expiry,
+         do update set subject_type = excluded.subject_type,
+             subject_name = excluded.subject_name,
+             role = excluded.role,
+             -- $7 = was expires_at present at all: absent leaves the existing expiry,
              -- a value (null included) replaces it.
-             expires_at = case when $6 then $5 else map_access.expires_at end",
+             expires_at = case when $7 then $6 else map_access.expires_at end",
         cmd.map_id,
         cmd.subject_type,
         cmd.subject_id,
+        subject_name,
         cmd.role,
         cmd.expires_at.flatten(),
         cmd.expires_at.is_some(),
@@ -351,6 +391,49 @@ pub async fn transfer_ownership(pool: &PgPool, actor: Actor, cmd: TransferOwners
     ensure_has_owner(&mut tx, cmd.map_id).await?;
     tx.emit(MapEvent::AccessChanged { map_id: cmd.map_id });
     tx.commit().await
+}
+
+/// The display name of an Alliance Auth grant: the membership table when someone in
+/// it has signed in, otherwise the name already stored on this grant. EVE subjects
+/// have no stored name; their label comes from the entity tables.
+async fn aa_grant_name(
+    tx: &mut super::command::Tx<'_>,
+    map_id: i64,
+    kind: SubjectType,
+    subject_id: i64,
+) -> Result<Option<String>> {
+    let known = match kind {
+        SubjectType::AaGroup => {
+            sqlx::query_scalar!(
+                "select name from user_aa_groups where subject_id = $1 limit 1",
+                subject_id
+            )
+            .fetch_optional(&mut **tx)
+            .await?
+        }
+        SubjectType::AaState => sqlx::query_scalar!(
+            "select state_name from user_aa_membership
+                 where state_subject_id = $1 and state_name is not null limit 1",
+            subject_id
+        )
+        .fetch_optional(&mut **tx)
+        .await?
+        .flatten(),
+        SubjectType::Character | SubjectType::Corporation | SubjectType::Alliance => {
+            return Ok(None);
+        }
+    };
+    if known.is_some() {
+        return Ok(known);
+    }
+    Ok(sqlx::query_scalar!(
+        "select subject_name from map_access where map_id = $1 and subject_id = $2",
+        map_id,
+        subject_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten())
 }
 
 /// Fail (rolling back the transaction) if the map has no owner left.

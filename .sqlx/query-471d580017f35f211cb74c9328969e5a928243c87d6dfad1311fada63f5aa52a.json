@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id as \"id!\", name as \"name!\", kind as \"kind!: crate::maps::SubjectType\"\n           from (\n               select subject_id as id, min(name) as name, 'aa_group' as kind\n               from user_aa_groups\n               group by subject_id\n               union all\n               select state_subject_id, min(state_name), 'aa_state'\n               from user_aa_membership\n               where state_subject_id is not null and state_name is not null\n               group by state_subject_id\n           ) s\n           order by name\n           limit 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!: crate::maps::SubjectType",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "471d580017f35f211cb74c9328969e5a928243c87d6dfad1311fada63f5aa52a"
+}

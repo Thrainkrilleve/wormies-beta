@@ -1,0 +1,214 @@
+//! Alliance Auth accounts, group and state grants, and the map-creator group.
+//!
+//! Provider selection, claim mapping and the token broker are unit-tested next to that
+//! code. What needs a database is the role a user actually gets.
+
+use crate::common;
+
+use common::{add_character, new_user, world};
+use wormholesystems::allianceauth;
+use wormholesystems::allowlist::{AffiliationAllowlist, CreatorRule};
+use wormholesystems::config::{AllianceAuthConfig, AllianceAuthEnv};
+use wormholesystems::maps::access::{self, SetAccess, effective_role, named_subject_id};
+use wormholesystems::maps::map::may_create_map;
+use wormholesystems::maps::{Role, SubjectType};
+
+fn config() -> AllianceAuthConfig {
+    AllianceAuthConfig::parse(AllianceAuthEnv {
+        base_url: Some("https://auth.example.com".into()),
+        client_id: Some("client".into()),
+        client_secret: Some("secret".into()),
+        public_url: Some("http://localhost".into()),
+        ..AllianceAuthEnv::default()
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_effective_role_is_the_highest_grant() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let user = new_user(&pool).await;
+    add_character(&pool, user, 1002, 2002, None).await;
+    allianceauth::store_membership(&pool, user, &["Mappers".into()], Some("Member"))
+        .await
+        .unwrap();
+
+    let group = named_subject_id(SubjectType::AaGroup, "Mappers").unwrap();
+    let state = named_subject_id(SubjectType::AaState, "Member").unwrap();
+    assert!(group < 0 && state < 0);
+    assert_eq!(
+        named_subject_id(SubjectType::AaGroup, "mappers"),
+        Some(group)
+    );
+
+    access::set_access(
+        &pool,
+        w.owner,
+        SetAccess {
+            map_id: w.map_id,
+            subject_type: SubjectType::Character,
+            subject_id: 1002,
+            role: Role::Viewer,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    access::set_access(
+        &pool,
+        w.owner,
+        SetAccess {
+            map_id: w.map_id,
+            subject_type: SubjectType::AaState,
+            subject_id: state,
+            role: Role::Member,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    access::set_access(
+        &pool,
+        w.owner,
+        SetAccess {
+            map_id: w.map_id,
+            subject_type: SubjectType::AaGroup,
+            subject_id: group,
+            role: Role::Manager,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        effective_role(&pool, w.map_id, user).await.unwrap(),
+        Some(Role::Manager)
+    );
+
+    let outsider = new_user(&pool).await;
+    add_character(&pool, outsider, 1003, 2003, None).await;
+    assert_eq!(
+        effective_role(&pool, w.map_id, outsider).await.unwrap(),
+        None
+    );
+
+    // A group the server has never seen cannot be granted: the id would not match a name.
+    let err = access::set_access(
+        &pool,
+        w.owner,
+        SetAccess {
+            map_id: w.map_id,
+            subject_type: SubjectType::AaGroup,
+            subject_id: named_subject_id(SubjectType::AaGroup, "Unknown").unwrap(),
+            role: Role::Viewer,
+            expires_at: None,
+        },
+    )
+    .await;
+    assert!(err.is_err(), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_creator_group_is_an_alternative_to_affiliation_ids() {
+    let (pool, _db) = common::db::fresh().await;
+    let user = new_user(&pool).await;
+    add_character(&pool, user, 1004, 2004, None).await;
+    let actor = wormholesystems::maps::Actor {
+        user_id: user,
+        character_id: 1004,
+    };
+    let rule = CreatorRule {
+        affiliations: AffiliationAllowlist::new([9999]),
+        allianceauth_group: Some("Mappers".into()),
+    };
+    assert!(!may_create_map(&pool, actor, &rule).await.unwrap());
+
+    allianceauth::store_membership(&pool, user, &["Mappers".into()], None)
+        .await
+        .unwrap();
+    assert!(may_create_map(&pool, actor, &rule).await.unwrap());
+
+    // The affiliation list still qualifies on its own.
+    let by_corp = CreatorRule {
+        affiliations: AffiliationAllowlist::new([2004]),
+        allianceauth_group: Some("Nobody".into()),
+    };
+    assert!(may_create_map(&pool, actor, &by_corp).await.unwrap());
+}
+
+#[tokio::test]
+async fn an_esi_refresh_token_in_the_claims_is_not_stored() {
+    let (pool, _db) = common::db::fresh().await;
+    let secret = "esi-refresh-do-not-store";
+    let document = serde_json::json!({
+        "sub": "77",
+        "character_id": 1100,
+        "character_name": "Main",
+        "permissions": ["wormholesystems.access_wormholesystems"],
+        "groups": ["Mappers"],
+        "state": "Member",
+        "characters": [{
+            "character_id": 1100,
+            "character_name": "Main",
+            "scopes": ["esi-location.read_online.v1"],
+            "refresh_token": secret,
+            "access_token": "esi-access-do-not-store"
+        }]
+    });
+    let config = config();
+    let profile = allianceauth::parse(&document, &config).unwrap();
+    assert!(profile.admitted(&config));
+    assert!(!format!("{profile:?}").contains(secret));
+
+    let characters = profile
+        .characters
+        .iter()
+        .map(|character| allianceauth::LinkedCharacter {
+            character_id: character.character_id,
+            name: character.name.clone(),
+            owner_hash: character.owner_hash.clone(),
+            corporation_id: None,
+            alliance_id: None,
+            corporation: None,
+            alliance: None,
+            scopes: character.scopes.clone(),
+        })
+        .collect::<Vec<_>>();
+    let synced = allianceauth::upsert_account(&pool, &profile, &characters, "oidc-refresh", None)
+        .await
+        .unwrap();
+
+    let esi_refresh: Option<String> =
+        sqlx::query_scalar("select refresh_token from esi_tokens where character_id = 1100")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(esi_refresh, None);
+    let leaked: i64 = sqlx::query_scalar(
+        "select count(*) from esi_tokens
+         where access_token = $1 or refresh_token = $1 or refresh_token = 'oidc-refresh'",
+    )
+    .bind(secret)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(leaked, 0);
+
+    let oidc: String =
+        sqlx::query_scalar("select refresh_token from aa_credentials where user_id = $1")
+            .bind(synced.user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(oidc, "oidc-refresh");
+
+    let aa_user: String = sqlx::query_scalar("select aa_user_id from users where id = $1")
+        .bind(synced.user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(aa_user, "77");
+}

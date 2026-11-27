@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "delete from oauth_login_flows\n         where state = $1 and kind = $2 and expires_at > now()\n         returning link_user_id, redirect_to",
+  "query": "delete from oauth_login_flows\n         where state = $1 and kind = $2 and expires_at > now()\n         returning link_user_id, redirect_to, code_verifier",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "redirect_to"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "code_verifier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_login_flows",
+            "name": "code_verifier"
+          }
+        }
       }
     ],
     "parameters": {
@@ -34,8 +45,9 @@
     },
     "nullable": [
       true,
+      true,
       true
     ]
   },
-  "hash": "f4c35f741d6c05ce568c96c8a0e2ea36e282de34efde0abb46c62d9346f12a64"
+  "hash": "b1da772dd27507613265932199ae4f889c5008b8e867c683022d63d6f2b3d17f"
 }

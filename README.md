@@ -48,6 +48,7 @@ end-of-life, it is on your screen before they have finished typing.
   set for you.
 - **See your group**: where every tracked character is, live from ESI.
 - **Control access**: per character, corporation or alliance, down to who may edit.
+  An Alliance Auth install can also grant by group or state; see [docs/allianceauth.md](docs/allianceauth.md).
 - **Get told**: Discord alerts for kills, proximity, and capitals in jump range.
 - **Script it**: everything the map screen does is in the [API](./docs/api.md), with
   personal access tokens.
@@ -71,6 +72,12 @@ wsctl setup
 `wsctl setup` checks the machine, asks for what it needs, writes `.env` and brings the
 stack up. It runs everything itself (Postgres and Caddy included), or uses a Postgres and
 a reverse proxy you already have; `wsctl integrate` then prints what that proxy needs.
+
+Sign-in is EVE SSO unless `AA_BASE_URL`, `AA_CLIENT_ID` and `AA_CLIENT_SECRET` are set,
+in which case pilots sign in through Alliance Auth. The callback, the permission gate
+and the ESI token broker are in [docs/allianceauth.md](docs/allianceauth.md). `wsctl setup`
+still asks for an EVE application; those values can stay blank when Alliance Auth is the
+provider.
 
 | Command | What it does |
 |---|---|

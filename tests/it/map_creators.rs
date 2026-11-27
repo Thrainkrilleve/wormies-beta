@@ -165,7 +165,7 @@ async fn importing_a_file_as_a_new_map_is_limited_the_same_way() {
 /// The router with map creation limited to `creators`.
 fn app_with(pool: &PgPool, creators: &[i64]) -> axum::Router {
     let mut state = state(pool);
-    state.map_creators = only(creators);
+    state.map_creators = only(creators).into();
     wormholesystems::api::router().with_state(state)
 }
 

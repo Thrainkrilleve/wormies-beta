@@ -1,5 +1,6 @@
 pub mod affiliation;
 pub mod alerts;
+pub mod allianceauth;
 pub mod allowlist;
 pub mod announcement;
 pub mod api;

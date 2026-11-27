@@ -51,6 +51,18 @@
 
 	// Owner is not offered: it moves by transfer, not by picking it from a list.
 	const ASSIGNABLE: Role[] = ['viewer', 'member', 'manager'];
+
+	const KIND_LABEL: Record<string, string> = {
+		character: 'character',
+		corporation: 'corporation',
+		alliance: 'alliance',
+		aa_group: 'group',
+		aa_state: 'state',
+	};
+
+	function isEve(kind: string): kind is 'character' | 'corporation' | 'alliance' {
+		return kind === 'character' || kind === 'corporation' || kind === 'alliance';
+	}
 </script>
 
 <Table.Root data-testid="access-list">
@@ -75,17 +87,21 @@
 			<Table.Row data-testid="access-row">
 				<Table.Cell>
 					<span class="flex min-w-0 items-center gap-2">
-						<EveImage
-							kind={entry.subject_type}
-							id={entry.subject_id}
-							size={64}
-							title={entry.name ?? String(entry.subject_id)}
-							class="size-7 shrink-0 rounded-sm"
-						/>
+						{#if isEve(entry.subject_type)}
+							<EveImage
+								kind={entry.subject_type}
+								id={entry.subject_id}
+								size={64}
+								title={entry.name ?? String(entry.subject_id)}
+								class="size-7 shrink-0 rounded-sm"
+							/>
+						{/if}
 						<span class="truncate">{entry.name ?? `Unknown (${entry.subject_id})`}</span>
 					</span>
 				</Table.Cell>
-				<Table.Cell class="text-muted-foreground">{entry.subject_type}</Table.Cell>
+				<Table.Cell class="text-muted-foreground"
+					>{KIND_LABEL[entry.subject_type] ?? entry.subject_type}</Table.Cell
+				>
 				<Table.Cell>
 					{#if entry.role === 'owner'}
 						<Badge variant="outline">{ROLE_LABEL.owner}</Badge>

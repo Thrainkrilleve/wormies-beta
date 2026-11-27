@@ -27,6 +27,7 @@ pub struct AccessSubject {
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(search_access_subjects))
+        .routes(routes!(list_aa_access_subjects))
         .routes(routes!(list_access))
         .routes(routes!(set_access))
         .routes(routes!(revoke_access))
@@ -68,6 +69,15 @@ pub async fn search_access_subjects(
                select id, name, 'corporation', ticker from corporations
                union all
                select id, name, 'alliance', ticker from alliances
+               union all
+               select subject_id, min(name), 'aa_group', null::text
+               from user_aa_groups
+               group by subject_id
+               union all
+               select state_subject_id, min(state_name), 'aa_state', null::text
+               from user_aa_membership
+               where state_subject_id is not null and state_name is not null
+               group by state_subject_id
            ) s
            where s.name ilike $1 or s.ticker ilike $1
            order by (s.name ilike $2) desc, length(s.name), s.name
@@ -84,6 +94,48 @@ pub async fn search_access_subjects(
                 subject_id: r.id,
                 name: r.name,
                 ticker: r.ticker,
+            })
+            .collect(),
+    ))
+}
+
+/// `GET /api/access-subjects/aa`: Alliance Auth groups and states already seen on a
+/// login, so a map can grant them without typing a name the server has not hashed.
+#[utoipa::path(
+    get,
+    path = "/api/access-subjects/aa",
+    tag = "access",
+    responses((status = 200, body = Vec<AccessSubject>, description = "OK"), super::AuthedErrors),
+)]
+pub async fn list_aa_access_subjects(
+    State(state): State<AppState>,
+    creds: Credentials,
+) -> ApiResult<Vec<AccessSubject>> {
+    require_actor(&state.db, &creds).await?;
+    let rows = sqlx::query!(
+        r#"select id as "id!", name as "name!", kind as "kind!: crate::maps::SubjectType"
+           from (
+               select subject_id as id, min(name) as name, 'aa_group' as kind
+               from user_aa_groups
+               group by subject_id
+               union all
+               select state_subject_id, min(state_name), 'aa_state'
+               from user_aa_membership
+               where state_subject_id is not null and state_name is not null
+               group by state_subject_id
+           ) s
+           order by name
+           limit 500"#,
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| AccessSubject {
+                subject_type: row.kind,
+                subject_id: row.id,
+                name: row.name,
+                ticker: None,
             })
             .collect(),
     ))

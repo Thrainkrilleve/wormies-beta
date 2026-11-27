@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select aa_user_id from users where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aa_user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "aa_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4fc8f375f832e8e413f0b8745b401e5ddeb349471647b09b91ec3d7b783ab176"
+}

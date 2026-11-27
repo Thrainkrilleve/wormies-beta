@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use crate::allowlist::AffiliationAllowlist;
 use crate::maps::access::owns_character;
 use crate::maps::command::{CommandOutput, Effect, EventActor, MapTx, Tx};
 use crate::maps::error::{MapError, Result};
@@ -83,7 +82,7 @@ pub async fn import_map(
 pub async fn check_may_import_as_new(
     pool: &PgPool,
     actor: Actor,
-    creators: &AffiliationAllowlist,
+    creators: &impl crate::allowlist::MapCreationRule,
 ) -> Result<()> {
     if !owns_character(pool, actor.user_id, actor.character_id).await?
         || !crate::maps::map::may_create_map(pool, actor, creators).await?
@@ -100,7 +99,7 @@ pub async fn check_may_import_as_new(
 pub async fn import_map_as_new(
     pool: &PgPool,
     actor: Actor,
-    creators: &AffiliationAllowlist,
+    creators: &impl crate::allowlist::MapCreationRule,
     parsed: ParsedExport,
     name: Option<String>,
 ) -> Result<Map> {
@@ -327,19 +326,27 @@ async fn import_access(
             continue;
         }
 
+        let subject_name = match entry.entity_type {
+            SubjectType::AaGroup | SubjectType::AaState => entry.entity_name.clone(),
+            SubjectType::Character | SubjectType::Corporation | SubjectType::Alliance => None,
+        };
         #[expect(
             clippy::as_conversions,
             reason = "sqlx's `as` type override for a typed parameter, not a value conversion"
         )]
         sqlx::query!(
-            "insert into map_access (map_id, subject_type, subject_id, role, expires_at)
-             values ($1, $2, $3, $4, $5)
+            "insert into map_access
+                 (map_id, subject_type, subject_id, subject_name, role, expires_at)
+             values ($1, $2, $3, $4, $5, $6)
              on conflict (map_id, subject_id)
-             do update set subject_type = excluded.subject_type, role = excluded.role,
+             do update set subject_type = excluded.subject_type,
+                 subject_name = excluded.subject_name,
+                 role = excluded.role,
                  expires_at = excluded.expires_at",
             map_id,
             entry.entity_type as SubjectType,
             entry.entity_id,
+            subject_name,
             entry.permission as Role,
             entry.expires_at,
         )

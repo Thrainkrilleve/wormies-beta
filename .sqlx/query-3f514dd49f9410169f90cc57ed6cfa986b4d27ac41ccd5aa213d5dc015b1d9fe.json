@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into characters (id, user_id, name, owner_hash, corporation_id, alliance_id)\n         values (\n             $1, $2, $3, $4,\n             (select id from corporations where id = $5),\n             (select id from alliances where id = $6)\n         )\n         on conflict (id) do update set\n             user_id = excluded.user_id,\n             name = excluded.name,\n             owner_hash = excluded.owner_hash,\n             corporation_id = excluded.corporation_id,\n             alliance_id = excluded.alliance_id,\n             is_preferred = case\n                 when characters.user_id is distinct from excluded.user_id then false\n                 else characters.is_preferred\n             end,\n             updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f514dd49f9410169f90cc57ed6cfa986b4d27ac41ccd5aa213d5dc015b1d9fe"
+}

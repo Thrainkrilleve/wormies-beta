@@ -11,8 +11,9 @@ Each access entry grants a level to **one** subject:
 - a **character**
 - a **corporation**
 - an **alliance**
+- on an Alliance Auth install, a **group** or a **state**
 
-When someone opens a map, the app gathers every non-expired entry that matches their character, its corporation, and its alliance, and grants them the **highest** level among them. So a pilot whose character is only a Viewer but whose corp has Manager gets Manager.
+When someone opens a map, the app gathers every non-expired entry that matches their character, its corporation, its alliance, and (when they signed in through Alliance Auth) their current group and state, and grants them the **highest** level among them. So a pilot whose character is only a Viewer but whose corp has Manager gets Manager.
 
 Each entry can also carry an optional **expiration date**, after which it simply stops counting.
 
