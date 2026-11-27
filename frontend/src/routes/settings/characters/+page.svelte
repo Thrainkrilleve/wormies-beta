@@ -189,8 +189,8 @@
 					Tracking scopes are granted in Alliance Auth. Signing in again refreshes the list from
 					there. Wormhole Systems does not keep an EVE refresh token in this mode.
 				{:else}
-					What EVE lets WormholeSystems read for the acting character. All optional, and revocable in
-					EVE's own settings at any time.
+					What EVE lets WormholeSystems read for the acting character. All optional, and revocable
+					in EVE's own settings at any time.
 				{/if}
 			</Card.Description>
 		</Card.Header>

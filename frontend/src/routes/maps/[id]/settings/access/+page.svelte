@@ -191,7 +191,9 @@
 					<div class="flex items-center gap-2">
 						<Select.Root type="single" bind:value={aaPick}>
 							<Select.Trigger id="aa-subject" class="min-w-0 flex-1" data-testid="aa-subject">
-								{aaPicked ? `${aaPicked.name} (${KIND[aaPicked.subject_type]})` : 'Choose a group or state'}
+								{aaPicked
+									? `${aaPicked.name} (${KIND[aaPicked.subject_type]})`
+									: 'Choose a group or state'}
 							</Select.Trigger>
 							<Select.Content>
 								<Select.Group>
@@ -212,7 +214,9 @@
 							</Select.Content>
 						</Select.Root>
 						<Select.Root type="single" bind:value={aaRole}>
-							<Select.Trigger class="w-32" data-testid="aa-role">{ROLE_LABEL[aaRole]}</Select.Trigger>
+							<Select.Trigger class="w-32" data-testid="aa-role"
+								>{ROLE_LABEL[aaRole]}</Select.Trigger
+							>
 							<Select.Content>
 								{#each ['viewer', 'member', 'manager'] as role (role)}
 									<Select.Item value={role} label={ROLE_LABEL[role as Role]}
@@ -221,7 +225,9 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
-						<Button onclick={grantAa} disabled={!aaPicked} data-testid="aa-grant-button">Grant</Button>
+						<Button onclick={grantAa} disabled={!aaPicked} data-testid="aa-grant-button"
+							>Grant</Button
+						>
 					</div>
 				</div>
 			{/if}
