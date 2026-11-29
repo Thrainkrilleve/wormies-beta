@@ -4,10 +4,10 @@ title: Moving from the legacy app
 
 # Moving from the legacy app
 
-The old app keeps running at [legacy.wormhole.systems](https://legacy.wormhole.systems).
-Your data does not move over on its own: there is no account or database migration. You
-bring each map across yourself. Export it from the legacy app as a file, then import that
-file here.
+The old app at legacy.wormhole.systems shut down on 29 November 2026, and its address now
+leads here. Maps were not moved over: there is no account or database migration. If you
+exported a map before the shutdown, or you run a legacy instance of your own, you bring
+each map across yourself by importing that file here.
 
 The file carries the map itself: systems, connections, signatures, notes, settings, the
 watch list, the ignore list and the access list. Everything tied to you as a person stays
@@ -19,7 +19,8 @@ behind. You sign in again, connect your characters again and set up Discord agai
    use on the legacy map. Accounts are not shared between the two apps, so this is a fresh
    account. Add your other characters and grant scopes as described in
    [Connecting your character](/documentation/getting-started/connecting-your-character).
-2. **Export the map on legacy.** Open the map on legacy.wormhole.systems, click
+2. **Export the map on legacy.** This needs a legacy instance that is still running, so
+   skip it if you already have the file. Open the map there, click
    **Settings** in the status bar, then **Import / Export** in the sidebar. On the
    **Export** tab every section is selected: **Map settings**, **Access**, **Solar
    systems**, **Connections**, **Signatures** and **Routes**. Leave them all on and click
@@ -100,9 +101,8 @@ Files can be up to 32 MB, which covers even large alliance chains.
 
 ## Nothing is lost by trying
 
-The legacy app stays up at [legacy.wormhole.systems](https://legacy.wormhole.systems) and an
-export does not change the map there. If something looks wrong, delete the imported map
-here and try again, or keep flying on legacy while you sort it out.
+An import does not change the file, and an export does not change the map it came from. If
+something looks wrong, delete the imported map here and import the file again.
 
 ## Self-hosting
 

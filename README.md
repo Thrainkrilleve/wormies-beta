@@ -140,9 +140,9 @@ is Markdown in `frontend/src/docs/`, and a new page needs nothing but a file. Se
 [frontend/src/docs/README.md](./frontend/src/docs/README.md). Security issues go through
 [SECURITY.md](./.github/SECURITY.md).
 
-The original Laravel app lives on at
-[wormholesystems-legacy](https://github.com/wormholesystems/wormholesystems-legacy) and
-[legacy.wormhole.systems](https://legacy.wormhole.systems).
+The original Laravel app is archived at
+[wormholesystems-legacy](https://github.com/wormholesystems/wormholesystems-legacy). Its
+hosted site shut down in November 2026.
 
 ## License
 
