@@ -71,6 +71,8 @@ interface Rect {
 
 // World units.
 const PARALLEL_SPACING = 14;
+/** How much of a node's edge its ports may be spread over. */
+const PORT_SPREAD = 0.7;
 const CORNER_RADIUS = 10;
 export const BEND_SPACING = 16;
 export const LANE_MARGIN = 40;
@@ -296,7 +298,7 @@ function spreadSharedEdge(ports: Port[]): void {
 	const alongY = ports[0].normal.x !== 0;
 	const box = ports[0].box;
 	const extent = alongY ? box.maxY - box.minY : box.maxX - box.minX;
-	const spacing = Math.min(PARALLEL_SPACING, (extent * 0.7) / (ports.length - 1));
+	const spacing = Math.min(PARALLEL_SPACING, (extent * PORT_SPREAD) / (ports.length - 1));
 	ports.sort((a, b) => a.sortKey - b.sortKey);
 	ports.forEach((port, i) => {
 		const offset = (i - (ports.length - 1) / 2) * spacing;
@@ -453,17 +455,28 @@ export function treeEdges(
 	// ports on the busier one lifts its end off the other's centre line and leaves a jog of
 	// a few pixels. Where the quiet end is this edge's alone, it follows the busy one
 	// instead: entering off-centre reads better than a kink that means nothing.
+	//
+	// The same goes for two nodes a few pixels off level, which is where a tree puts a
+	// parent centred on an odd number of children. The jog there is as short, and its far
+	// tail runs a hair from a sibling's on its way to the next lane, so the two read as one
+	// line. Wherever the busy end's port lands on the stretch of the quiet node's edge that
+	// ports are spread over, the quiet end meets it there and the run is straight.
 	for (const edge of routed) {
 		if (edge.detour) continue;
 		const horizontal = edge.fromNormal.x !== 0;
-		const level = horizontal
-			? Math.abs(edge.source.centerY - edge.target.centerY) < 0.5
-			: Math.abs(edge.source.centerX - edge.target.centerX) < 0.5;
-		if (!level) continue;
 		const fromShared = spreadCount.get(edge.from) ?? 1;
 		const toShared = spreadCount.get(edge.to) ?? 1;
 		if (fromShared === toShared) continue;
-		const [follow, lead] = fromShared < toShared ? [edge.from, edge.to] : [edge.to, edge.from];
+		const [follow, lead, quiet] =
+			fromShared < toShared ? [edge.from, edge.to, edge.source] : [edge.to, edge.from, edge.target];
+		const level = horizontal
+			? Math.abs(edge.source.centerY - edge.target.centerY) < 0.5
+			: Math.abs(edge.source.centerX - edge.target.centerX) < 0.5;
+		const alone = Math.min(fromShared, toShared) === 1;
+		const off = horizontal ? lead.y - quiet.centerY : lead.x - quiet.centerX;
+		const extent = horizontal ? quiet.maxY - quiet.minY : quiet.maxX - quiet.minX;
+		const within = alone && Math.abs(off) <= extent * PORT_SPREAD * 0.5 + 0.5;
+		if (!level && !within) continue;
 		if (horizontal) follow.y = lead.y;
 		else follow.x = lead.x;
 	}

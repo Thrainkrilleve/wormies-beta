@@ -424,6 +424,38 @@ describe('a level run stays straight', () => {
 	});
 });
 
+// From a live map: a parent centred on five children sits half a row off the middle one.
+// The middle run jogged ten pixels in the first lane while its neighbour's tail passed a
+// few pixels away on the way to the second, and the two drew as one smudged line.
+describe('a run a few pixels off level stays straight', () => {
+	const positions = new Map([
+		[1, { x: 0, y: 130 }],
+		[2, { x: 280, y: 0 }],
+		[3, { x: 280, y: 60 }],
+		[4, { x: 280, y: 120 }],
+		[5, { x: 280, y: 180 }],
+		[6, { x: 280, y: 270 }],
+	]);
+	const conns = [2, 3, 4, 5, 6].map((to) => connection(to, 1, to));
+
+	it('meets the busy end where its port already is', () => {
+		const g = treeEdges(conns, positions, NODE_H);
+		const middle = g.get(4)!;
+		expect(middle.from.y).toBe(middle.to.y);
+		// Still on the child's edge, where a port of its own could have sat.
+		expect(Math.abs(middle.to.y - (120 + NODE_H / 2))).toBeLessThanOrEqual(NODE_H * 0.35);
+		// The neighbours keep their own centre lines.
+		expect(g.get(3)!.to.y).toBe(60 + NODE_H / 2);
+		expect(g.get(5)!.to.y).toBe(180 + NODE_H / 2);
+	});
+
+	it('leaves the jog when the far end is shared too', () => {
+		const shared = new Map([...positions, [7, { x: 0, y: 250 }]]);
+		const g = treeEdges([...conns, connection(7, 7, 4)], shared, NODE_H);
+		expect(g.get(4)!.from.y).not.toBe(g.get(4)!.to.y);
+	});
+});
+
 describe('freeEdgeRouter', () => {
 	it('reroutes only the edges whose ends moved', () => {
 		const route = freeEdgeRouter();
