@@ -34,6 +34,8 @@ const STAT_ICONS: Record<string, string> = {
 	'Missile Velocity': '21_64_12', // a missile launcher
 	'Missile Explosion Radius': '22_32_14',
 	'Missile Explosion Velocity': '22_32_13',
+	'Vorton Explosion Radius': '22_32_14',
+	'Vorton Explosion Velocity': '22_32_13',
 	'Drone Tracking': '5_64_14', // Omnidirectional Tracking Link
 	'Stasis Webifier Strength': '12_64_6',
 	'Target Painter Strength': '56_64_1',
