@@ -392,6 +392,86 @@ describe('level tails from opposite sides stay apart', () => {
 	});
 });
 
+// A loop inside one column goes around the nodes between its ends, through the corridor the
+// column's own children use. It used to pick its line without looking at theirs.
+describe('a detour shares the corridor with the runs crossing it', () => {
+	const positions = new Map([
+		[23, { x: 0, y: 120 }],
+		[31, { x: 0, y: 180 }],
+		[33, { x: 0, y: 420 }],
+		[35, { x: 0, y: 600 }],
+		[311, { x: 260, y: 120 }], // level with 23, but a child of 31
+		[312, { x: 260, y: 180 }],
+		[313, { x: 260, y: 240 }],
+		[331, { x: 260, y: 360 }],
+		[334, { x: 260, y: 540 }],
+		[351, { x: 260, y: 600 }],
+	]);
+	const edges = treeEdges(
+		[
+			connection(1, 23, 35),
+			connection(2, 31, 311),
+			connection(3, 31, 312),
+			connection(4, 31, 313),
+			connection(5, 33, 331),
+			connection(6, 33, 334),
+			connection(7, 35, 351),
+		],
+		positions,
+		40,
+	);
+
+	/** Every straight stretch of every edge, as the axis it lies on and what it covers. */
+	function stretches() {
+		const out: { id: number; axis: string; lo: number; hi: number }[] = [];
+		for (const e of edges.values()) {
+			// Where each command ends: a corner's curve ends where the next stretch starts.
+			const pts = [...e.d.matchAll(/(-?[\d.]+) (-?[\d.]+)(?= [LQ]|$)/g)].map((m) => ({
+				x: Number(m[1]),
+				y: Number(m[2]),
+			}));
+			for (let i = 1; i < pts.length; i++) {
+				const [a, b] = [pts[i - 1], pts[i]];
+				if (Math.abs(a.x - b.x) < 0.5) {
+					out.push({
+						id: e.id,
+						axis: `x${a.x.toFixed(0)}`,
+						lo: Math.min(a.y, b.y),
+						hi: Math.max(a.y, b.y),
+					});
+				} else if (Math.abs(a.y - b.y) < 0.5) {
+					out.push({
+						id: e.id,
+						axis: `y${a.y.toFixed(0)}`,
+						lo: Math.min(a.x, b.x),
+						hi: Math.max(a.x, b.x),
+					});
+				}
+			}
+		}
+		return out;
+	}
+
+	it('never lies over another line', () => {
+		const all = stretches();
+		const loop = all.filter((s) => s.id === 1);
+		expect(loop.length).toBe(3);
+		for (const mine of loop) {
+			for (const other of all) {
+				if (other.id === 1 || other.axis !== mine.axis) continue;
+				expect(Math.min(mine.hi, other.hi) - Math.max(mine.lo, other.lo)).toBeLessThanOrEqual(0.5);
+			}
+		}
+	});
+
+	it('stays between the two columns', () => {
+		const run = stretches().find((s) => s.id === 1 && s.axis.startsWith('x'))!;
+		const x = Number(run.axis.slice(1));
+		expect(x).toBeGreaterThan(NODE_W);
+		expect(x).toBeLessThan(260);
+	});
+});
+
 // A node with two holes spreads its ends apart so they can be told apart. A neighbour level
 // with it, holding only this one hole, has nothing to spread, so the two ends used to sit a
 // few pixels apart and the line kinked on its way across for no reason.
