@@ -53,7 +53,8 @@ Primary key `(wormhole_code, wormhole_class_id)`.
 
 ## `wormhole_effects`
 
-*Source: `wormhole_effects.json`.* The six system effects.
+*Source: `wormhole_effects.json`.* The six system effects. The file names each effect's
+stats, which side they are on, and the dogma attribute behind each one.
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -62,7 +63,9 @@ Primary key `(wormhole_code, wormhole_class_id)`.
 ### `wormhole_effect_modifiers`
 
 The per-class strength of each effect. Each effect has **Buffs** and **Debuffs**, each a
-stat with six values (C1…C6).
+stat with six values (C1…C6). The values are read from the SDE at seed time: the game has a
+beacon type per effect and class (`Class 3 Magnetar Effects`) whose dogma attributes are the
+strengths.
 
 | Column | Type | Notes |
 |--------|------|-------|
