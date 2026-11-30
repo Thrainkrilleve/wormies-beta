@@ -484,9 +484,25 @@ export function treeEdges(
 	// Grouped by the corridor the run crosses, not by the node it leaves: two runs at the
 	// same offset in the same corridor are the same line, whichever nodes they belong to,
 	// so they all have to be packed together or they lie on top of each other.
+	//
+	// A detour runs in the corridor beside its column, both ends on the near face, so it is
+	// packed with the runs crossing that corridor: left on a line of its own choosing it lay
+	// over their lanes, and its tails over the tails of anything ending level with it.
 	const fans = new Map<string, Routed[]>();
+	const bounds = new Map<string, [number, number]>();
 	for (const edge of routed) {
-		if (edge.detour) continue;
+		if (edge.detour) {
+			const next = columns.find((x) => x > edge.source.minX);
+			if (next === undefined) continue;
+			edge.signed = edge.to.y - edge.from.y;
+			edge.distance = Math.abs(edge.signed);
+			const key = `h|${edge.from.x},${next}`;
+			bounds.set(key, [edge.from.x, next]);
+			const group = fans.get(key);
+			if (group) group.push(edge);
+			else fans.set(key, [edge]);
+			continue;
+		}
 		const horizontal = edge.fromNormal.x !== 0;
 		const sourceFirst = horizontal
 			? edge.source.centerX <= edge.target.centerX
@@ -498,6 +514,7 @@ export function treeEdges(
 		edge.signed = along;
 		const across = horizontal ? [edge.from.x, edge.to.x] : [edge.from.y, edge.to.y];
 		const key = `${horizontal ? 'h' : 'v'}|${Math.min(...across)},${Math.max(...across)}`;
+		bounds.set(key, [Math.min(...across), Math.max(...across)]);
 		const group = fans.get(key);
 		if (group) group.push(edge);
 		else fans.set(key, [edge]);
@@ -506,8 +523,8 @@ export function treeEdges(
 	// separate lines where they would overlap and hide each other: a run up and a run down
 	// can sit on the same line and still be told apart, because each keeps its own colour.
 	// So pack them onto as few lines as possible, then space those across the corridor.
-	for (const group of fans.values()) {
-		if (group.length < 2) continue;
+	for (const [key, group] of fans) {
+		if (group.length < 2 && !group[0].detour) continue;
 		const horizontal = group[0].fromNormal.x !== 0;
 		// How far the run reaches along the node edge it leaves from.
 		const reach = (e: Routed): [number, number] =>
@@ -524,10 +541,7 @@ export function treeEdges(
 
 		// One corridor, so one set of lines: measured from its near edge, not from each
 		// run's own direction, or a run drawn leftward would count its lanes backwards.
-		const [near, far] = (() => {
-			const ends = group.flatMap((e) => (horizontal ? [e.from.x, e.to.x] : [e.from.y, e.to.y]));
-			return [Math.min(...ends), Math.max(...ends)];
-		})();
+		const [near, far] = bounds.get(key)!;
 
 		// Separate lanes only keep the runs themselves apart. Each run also has two tails
 		// tying its lane to a corridor face, and the tails of a leftward and a rightward
@@ -569,9 +583,10 @@ export function treeEdges(
 		}
 	}
 
-	// Detours stack outwards so several between the same roots stay apart.
+	// With no column beyond theirs there is no corridor to share, and detours stack outwards
+	// so several between the same roots stay apart.
 	const detours = new Map<number, Routed[]>();
-	for (const edge of routed.filter((e) => e.detour)) {
+	for (const edge of routed.filter((e) => e.detour && e.bend === null)) {
 		const group = detours.get(edge.source.minX);
 		if (group) group.push(edge);
 		else detours.set(edge.source.minX, [edge]);
