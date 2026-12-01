@@ -40,6 +40,7 @@ mod http_transfer;
 mod http_ws;
 mod killmail_names;
 mod killmail_stream;
+mod live_import;
 mod map_creators;
 mod maps_access;
 mod maps_concurrency;

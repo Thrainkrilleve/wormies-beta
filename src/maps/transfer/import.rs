@@ -104,6 +104,19 @@ pub async fn import_map_as_new(
     name: Option<String>,
 ) -> Result<Map> {
     check_may_import_as_new(pool, actor, creators).await?;
+    import_map_for_owner(pool, actor, parsed, name, None).await
+}
+
+/// [`import_map_as_new`] without the creator check, for the operator's one-shot migration
+/// from the Laravel app: the owner is whoever owned the map there, not whoever runs it.
+/// `actor` owns the new map and signs its journal entry.
+pub async fn import_map_for_owner(
+    pool: &PgPool,
+    actor: Actor,
+    parsed: ParsedExport,
+    name: Option<String>,
+    description: Option<&str>,
+) -> Result<Map> {
     let name = name
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
@@ -115,7 +128,7 @@ pub async fn import_map_as_new(
     }
 
     let mut tx = pool.begin().await?;
-    let map = crate::maps::map::insert_map(&mut tx, &name, None, actor.character_id).await?;
+    let map = crate::maps::map::insert_map(&mut tx, &name, description, actor.character_id).await?;
     if parsed.sections.routes.is_some() {
         sqlx::query!("delete from map_watchlist where map_id = $1", map.id)
             .execute(&mut *tx)

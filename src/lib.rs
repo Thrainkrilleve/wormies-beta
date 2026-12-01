@@ -16,6 +16,7 @@ pub mod esi;
 pub mod identity;
 pub mod integrations;
 pub mod killmails;
+pub mod live_import;
 pub mod maps;
 pub mod oauth_flow;
 pub mod pilots;

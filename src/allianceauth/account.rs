@@ -143,7 +143,10 @@ pub async fn upsert_account(
         }
         None => match link_user_id {
             Some(link) => attach_subject(&mut tx, link, &profile.user_id).await?,
-            None => insert_user(&mut tx, &profile.user_id).await?,
+            None => match adoptable_user(&mut tx, characters).await? {
+                Some(adopted) => attach_subject(&mut tx, adopted, &profile.user_id).await?,
+                None => insert_user(&mut tx, &profile.user_id).await?,
+            },
         },
     };
 
@@ -213,6 +216,39 @@ async fn find_user(
     sqlx::query_scalar!("select id from users where aa_user_id = $1", aa_user_id)
         .fetch_optional(&mut *tx)
         .await
+}
+
+/// A user with no Alliance Auth subject yet that already holds one of these characters:
+/// one `import-live` brought over from the Laravel app, or one made by an EVE login. The
+/// first Alliance Auth login takes it over, so its Discord link, maps and settings stay
+/// instead of being left behind on a user that then loses every character. A character
+/// whose owner hash changed since was sold, and does not carry its old owner's account.
+/// When the characters sit on more than one such user, the main character's wins.
+async fn adoptable_user(
+    tx: &mut sqlx::PgConnection,
+    characters: &[LinkedCharacter],
+) -> Result<Option<i64>, sqlx::Error> {
+    let Some(main) = characters.first() else {
+        return Ok(None);
+    };
+    let ids: Vec<i64> = characters.iter().map(|c| c.character_id).collect();
+    let hashes: Vec<Option<String>> = characters.iter().map(|c| c.owner_hash.clone()).collect();
+    sqlx::query_scalar(
+        "select u.id
+         from unnest($1::bigint[], $2::text[]) as incoming(id, owner_hash)
+         join characters c on c.id = incoming.id
+         join users u on u.id = c.user_id
+         where u.aa_user_id is null
+           and (c.owner_hash is null or incoming.owner_hash is null
+                or c.owner_hash = incoming.owner_hash)
+         order by (c.id = $3) desc, u.id
+         limit 1",
+    )
+    .bind(&ids)
+    .bind(&hashes)
+    .bind(main.character_id)
+    .fetch_optional(&mut *tx)
+    .await
 }
 
 async fn insert_user(tx: &mut sqlx::PgConnection, aa_user_id: &str) -> Result<i64, sqlx::Error> {

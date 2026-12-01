@@ -48,6 +48,7 @@ Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`
 | Tabs | Beta only | |
 | Undo / redo | Beta only | |
 | Map transfer import and export | Present | Confirm the live JSON still imports before cutover. |
+| Moving users, Discord links and maps from live | Present | Live `wormies:export-beta` writes one bundle; `wormholesystems import-live` reads it. Imported users have no Alliance Auth subject until their first login, which adopts them, so nobody links Discord again. One Discord server per instance: a map tied to another server keeps its contents, not its Discord access. |
 | Public map and share link | Present | |
 | Character, corporation, and alliance grants, expiry, ownership transfer | Present | |
 | Threat analysis and killmail card | Present | |
