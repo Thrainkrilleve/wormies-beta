@@ -44,6 +44,8 @@ test('watchlist: defaults, add, unified origin badge, pin, remove, reload persis
 	page,
 	api,
 }) => {
+	// Long: add, pin, reload, then six removals. Over 30s on a busy CI runner.
+	test.slow();
 	const mapId = await createMap(api, 'E2E NavWatch');
 	await addSystem(api, mapId, JITA, { x: 200, y: 200 });
 	await gotoApp(page, `/maps/${mapId}`);
@@ -154,6 +156,8 @@ test('route settings: preference persists; lifetime tolerance drops EOL holes', 
 });
 
 test('find: closest systems from the unified origin', async ({ page, api }) => {
+	// Long: every filter, station expansion, route hover and the destination menu.
+	test.slow();
 	const mapId = await createMap(api, 'E2E NavFind');
 	const jita = await addSystem(api, mapId, JITA, { x: 200, y: 200 });
 	// A mapped neighbour, so route highlighting has an edge to light up.
