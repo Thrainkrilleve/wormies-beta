@@ -20,6 +20,8 @@ It only adds what is missing. Systems already on the map stay where they are, a 
 
 You need the member role to use it.
 
+A manager can also turn on **Keep EVE Scout on the map** in routing settings. Every half hour the server adds holes the feed has and removes the ones it placed that the feed no longer lists. A failed fetch leaves the map as it is. Connections drawn by hand are left alone.
+
 ## When to use it
 
 - **On** — for travel and logistics, where a public shortcut saves jumps.
