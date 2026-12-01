@@ -44,6 +44,8 @@ test('watchlist: defaults, add, unified origin badge, pin, remove, reload persis
 	page,
 	api,
 }) => {
+	// Long: add, pin, reload, then six removals. Over 30s on a busy CI runner.
+	test.slow();
 	const mapId = await createMap(api, 'E2E NavWatch');
 	await addSystem(api, mapId, JITA, { x: 200, y: 200 });
 	await gotoApp(page, `/maps/${mapId}`);
