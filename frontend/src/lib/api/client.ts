@@ -213,7 +213,7 @@ export function createApi(
 		setDiscordMemberAccess: (mapId: number, enabled: boolean) =>
 			post<{ enabled: boolean }>(`/api/maps/${mapId}/discord-access`, {
 				map_id: mapId,
-				enabled
+				enabled,
 			}),
 		myPreferences: (signal?: AbortSignal) => get<UserPreferences>('/api/me/preferences', signal),
 		updatePreferences: (change: UpdateUserPreferences) =>

@@ -50,7 +50,8 @@
 	$effect(() => {
 		const id = mapId;
 		if (!canManage || !memberAccessAvailable) return;
-		api.discordMemberAccess(id)
+		api
+			.discordMemberAccess(id)
 			.then((setting) => {
 				discordMembers = setting.enabled;
 			})
