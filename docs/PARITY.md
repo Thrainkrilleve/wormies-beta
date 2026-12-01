@@ -1,0 +1,69 @@
+# Live wormies vs wormies-beta
+
+Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`) against this Rust beta. Status is what a pilot or map manager can do, not an internal module name.
+
+| Status | Meaning |
+| --- | --- |
+| Present | The beta does this for the same job. |
+| Partial | The beta has a related feature that does not yet match live. |
+| Missing | Live has it. The beta does not. |
+| Beta only | The beta has it. Live does not. |
+| Deferred | Listed so it is not forgotten. Not part of this rollout. |
+
+## Required before the live server moves
+
+| Feature | Live | Beta | Status |
+| --- | --- | --- | --- |
+| Discord `/link` and member map access | A second Discord app. `/link` ties a Discord user to the signed-in account. A manager connects one server and picks Member or Viewer. Linked members of that server get that role. Hand-edited character, corporation, or alliance grants still win. `/unlink` drops only the derived grants. | Discord OAuth link, DMs, and `/wh` alerts exist. Nothing grants map access from server membership, and there is no `/link` command. | Missing |
+| EVE-Scout Thera and Turnur on the map | Per-map setting, off by default. A scheduled job adds and refreshes signatures and connections, and removes holes that left the public feed. A failed fetch changes nothing. | The public feed is cached. A member can press plus to place one hub's current holes. Nothing refreshes or removes them on a schedule. Routing can still use the feed without placing holes. | Partial |
+| Limited map access badge | The map shows "Limited map access" when the map restricts who can see it and the active character is not on that list, even if another of the user's characters is. | Access is per user. The active-character flag exists on the map payload. The badge copy is not shown. | Partial |
+| Alliance Auth group and state ACLs | The plugin login and map access use groups and states. | OIDC login and `aa_group` / `aa_state` grants are in. | Present |
+
+## Account and sign-in
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| EVE SSO login, add character, preferred character | Present | |
+| Alliance Auth OIDC login | Present | Live plugin also issues claims and a character-token broker. The beta consumes that broker. |
+| ESI token refresh without storing AA refresh tokens | Present | |
+| Personal access tokens | Present | |
+| Discord account link and unlink for the signed-in user | Present | OAuth identify. This is not the access-bot `/link`. |
+| Scopes page | Present | |
+
+## Map
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Create, rename, delete, list maps | Present | |
+| Systems, connections, signatures, paste | Present | |
+| Ghost / unmapped holes and claimed aliases | Present | Live gained this in the ghost-node work. |
+| Chain and per-system alias schemes, bookmark formats | Present | Per-system numbering is beta only. |
+| Mass, lifetime, ship size, connection type, preserve mass | Present | |
+| Connection jumps and rolling | Partial | Rolling is documented in the beta. Live records jumps. Confirm the same mass steps before rollout. |
+| Stale connection cleanup | Present | |
+| Pin, ignore list, status, occupier, notes | Present | |
+| Home and rally | Present | Beta allows several homes and two rallies. |
+| Watch list and personal watch list | Present | Personal watch list is beta only. |
+| Layout editor and per-viewer background image | Present | |
+| Tabs | Beta only | |
+| Undo / redo | Beta only | |
+| Map transfer import and export | Present | Confirm the live JSON still imports before cutover. |
+| Public map and share link | Present | |
+| Character, corporation, and alliance grants, expiry, ownership transfer | Present | |
+| Threat analysis and killmail card | Present | |
+| Alerts, webhooks, Discord DM and channel delivery | Present | |
+| Structure list and structure fuel alerts | Beta only | |
+| Skyhooks and sovereignty | Present | |
+| Autopilot, wormhole filters, route preference, waypoints | Present | |
+| Character presence and jump tracking | Present | |
+| Live server status indicator | Beta only | |
+
+## Deferred
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Poco | Deferred | Work in progress was saved on the COMP branch `comp-local-pre-pr25-20261128`. Do not port it for this rollout. |
+
+## Not a pilot feature
+
+The Alliance Auth plugin (sidebar link, OIDC claims, character-token broker, extra allowed origins) stays with the live repo. The beta is the relying party. Rollout does not replace the plugin. It points the plugin's allowed origins at the beta as well as, or instead of, the Laravel app.
