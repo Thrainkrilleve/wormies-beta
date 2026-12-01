@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use wormholesystems::maps::eve_scout::{
     AddEveScoutConnections, EveScoutHole, add_eve_scout_connections,
 };
+use wormholesystems::maps::eve_scout_sync::sync_map;
 use wormholesystems::maps::history::{MapIdBody, list_history, redo, undo};
 use wormholesystems::maps::map::{GetMap, get_map};
 use wormholesystems::maps::signatures::{AddSignature, add_signature, list_signatures};
@@ -346,4 +347,29 @@ async fn concurrent_viewers_share_one_read_of_the_feed() {
         assert_eq!(read.await.unwrap().len(), 1);
     }
     assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_sync_places_the_feed_and_the_next_pass_drops_holes_that_left() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    seed_catalog(&pool).await;
+    seed_thera(&pool).await;
+    sqlx::query("update maps set eve_scout_sync = true where id = $1")
+        .bind(w.map_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    sync_map(
+        &pool,
+        w.map_id,
+        &[(THERA, vec![hole(SYS_A, "THA-001", "FAR-001")])],
+    )
+    .await
+    .unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 1);
+
+    sync_map(&pool, w.map_id, &[(THERA, vec![])]).await.unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 0);
 }
