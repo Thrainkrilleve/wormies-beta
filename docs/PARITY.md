@@ -14,9 +14,9 @@ Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`
 
 | Feature | Live | Beta | Status |
 | --- | --- | --- | --- |
-| Discord `/link` and member map access | A second Discord app. `/link` ties a Discord user to the signed-in account. A manager connects one server and picks Member or Viewer. Linked members of that server get that role. Hand-edited character, corporation, or alliance grants still win. `/unlink` drops only the derived grants. | Discord OAuth link, DMs, and `/wh` alerts exist. Nothing grants map access from server membership, and there is no `/link` command. | Missing |
-| EVE-Scout Thera and Turnur on the map | Per-map setting, off by default. A scheduled job adds and refreshes signatures and connections, and removes holes that left the public feed. A failed fetch changes nothing. | The public feed is cached. A member can press plus to place one hub's current holes. Nothing refreshes or removes them on a schedule. Routing can still use the feed without placing holes. | Partial |
-| Limited map access badge | The map shows "Limited map access" when the map restricts who can see it and the active character is not on that list, even if another of the user's characters is. | Access is per user. The active-character flag exists on the map payload. The badge copy is not shown. | Partial |
+| Discord `/link` and member map access | A second Discord app. `/link` ties a Discord user to the signed-in account. A manager connects one server and picks Member or Viewer. Linked members of that server get that role. Hand-edited character, corporation, or alliance grants still win. `/unlink` drops only the derived grants. | `/link` in the server named by `DISCORD_ACCESS_GUILD_ID` opens a one-time confirm page. Confirming while signed in grants `DISCORD_ACCESS_ROLE` (`viewer` or `member`) on each of the user's characters, on maps a manager has opted in. Hand grants win. `/unlink` drops only the derived rows. One guild and one role for the instance. Nicknames, the member roster, and the hourly member sync are not in this slice. | Present |
+| EVE-Scout Thera and Turnur on the map | Per-map setting, off by default. A scheduled job adds and refreshes signatures and connections, and removes holes that left the public feed. A hole is kept when its far side is within the jump limit of home or a pinned system. A failed fetch changes nothing. | A manager can keep the public holes on the map. Every half hour the server adds a hole whose far side is within the map's stargate-jump limit (default 5, set from 0 to 50) of home or a pinned system, and removes managed holes that no longer qualify. No home and no pin keeps nothing. A failed fetch changes nothing. Hand-drawn connections stay. The plus button still places one hub's current list without that limit. | Present |
+| Limited map access badge | The map shows "Limited map access" when the map restricts who can see it and the active character is not on that list, even if another of the user's characters is. | The status bar shows "Limited map access" when the map is private, someone besides the owner is on the access list, and the active character is not covered. A public map and an owner-only map do not warn. A grant on another of the user's characters still warns. | Present |
 | Alliance Auth group and state ACLs | The plugin login and map access use groups and states. | OIDC login and `aa_group` / `aa_state` grants are in. | Present |
 
 ## Account and sign-in
@@ -27,7 +27,7 @@ Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`
 | Alliance Auth OIDC login | Present | Live plugin also issues claims and a character-token broker. The beta consumes that broker. |
 | ESI token refresh without storing AA refresh tokens | Present | |
 | Personal access tokens | Present | |
-| Discord account link and unlink for the signed-in user | Present | OAuth identify. This is not the access-bot `/link`. |
+| Discord account link and unlink for the signed-in user | Present | OAuth identify, and `/link` for membership access. |
 | Scopes page | Present | |
 
 ## Map
