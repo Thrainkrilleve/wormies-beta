@@ -33,6 +33,12 @@ pub enum Command {
     /// Recompute every wormhole system's threat from the killmails already stored. The
     /// server does this daily anyway.
     ThreatAnalysis,
+    /// Bring users, characters, Discord links and maps over from the Laravel app, from the
+    /// bundle its `wormies:export-beta` command writes. `-` reads the bundle from stdin.
+    ImportLive {
+        path: String,
+        dry_run: bool,
+    },
 }
 
 const USAGE: &str = "\
@@ -44,7 +50,9 @@ Without a command, runs the server. Commands:
   sde-status                which SDE build is loaded, and whether a newer one exists
   killmails-backfill [days] import EVE Ref's killmail archives (default 30 days)
   threat-analysis           recompute every system's threat from stored killmails
-  discord-register          upload the /wh slash command to Discord";
+  discord-register          upload the /wh slash command to Discord
+  import-live <file|-> [--dry-run]
+                            import users, Discord links and maps from the live app's bundle";
 
 impl Command {
     /// Parse the arguments after the program name. An unknown command is an error rather
@@ -63,6 +71,20 @@ impl Command {
             },
             Some("sde-status") => Command::SdeStatus,
             Some("threat-analysis") => Command::ThreatAnalysis,
+            Some("import-live") => Command::ImportLive {
+                path: rest
+                    .iter()
+                    .find(|a| !a.starts_with("--") || a.as_str() == "-")
+                    .cloned()
+                    .ok_or_else(|| {
+                        format!(
+                            "import-live needs a bundle file, or - for stdin
+
+{USAGE}"
+                        )
+                    })?,
+                dry_run: rest.iter().any(|a| a == "--dry-run"),
+            },
             Some("help" | "--help" | "-h") => return Err(USAGE.to_string()),
             Some(other) => return Err(format!("unknown command `{other}`\n\n{USAGE}")),
         })
@@ -116,6 +138,14 @@ pub async fn run(command: Command) {
         Command::SdeStatus => {
             init_contact();
             sde_status(&cli_db().await).await;
+        }
+        Command::ImportLive { path, dry_run } => {
+            let mode = if dry_run {
+                crate::live_import::Mode::DryRun
+            } else {
+                crate::live_import::Mode::Write
+            };
+            import_live(&path, mode).await;
         }
         Command::ThreatAnalysis => {
             init_contact();
@@ -180,12 +210,49 @@ async fn sde_status(db: &PgPool) {
     }
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "the import's report is the command's answer"
+)]
+async fn import_live(path: &str, mode: crate::live_import::Mode) {
+    let content = if path == "-" {
+        let mut buffer = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut buffer)
+            .expect("could not read the bundle from stdin");
+        buffer
+    } else {
+        std::fs::read_to_string(path).unwrap_or_else(|err| panic!("could not read {path}: {err}"))
+    };
+    let bundle = crate::live_import::parse_bundle(&content).unwrap_or_else(|err| panic!("{err}"));
+    let access = crate::config::discord_access_from_env().unwrap_or_else(|err| panic!("{err}"));
+    let guild = access.as_ref().map(|a| a.guild_id.as_str());
+    let report = crate::live_import::run(&cli_db().await, &bundle, guild, mode)
+        .await
+        .unwrap_or_else(|err| panic!("import failed: {err}"));
+    for line in report.lines(mode) {
+        println!("{line}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Command;
 
     fn parse(args: &[&str]) -> Result<Command, String> {
         Command::parse(&args.iter().map(ToString::to_string).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn import_live_takes_a_file_or_stdin() {
+        assert!(matches!(
+            parse(&["import-live", "bundle.json"]),
+            Ok(Command::ImportLive { ref path, dry_run: false }) if path == "bundle.json"
+        ));
+        assert!(matches!(
+            parse(&["import-live", "--dry-run", "-"]),
+            Ok(Command::ImportLive { ref path, dry_run: true }) if path == "-"
+        ));
+        assert!(parse(&["import-live"]).is_err());
     }
 
     #[test]

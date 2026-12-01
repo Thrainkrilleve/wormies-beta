@@ -10,7 +10,7 @@ Use example hosts only in tickets and configs that get committed. Real hosts, Di
 2. Write down the live Laravel image tag and the database name. That pair is the rollback target.
 3. Take a logical backup of the live database and confirm it restores on a scratch server.
 4. Take a copy of the live object storage used for map background images.
-5. Freeze map-transfer exports from live for every map that must survive. The beta importer is the migration path for map contents. Account rows, Discord links, and derived Discord grants need a separate copy if they are not in that export.
+5. Install the live app version with `wormies:export-beta`, and dry-run the import on a test stack: `php artisan wormies:export-beta /tmp/bundle.json` on live, then `docker compose exec -T api wormholesystems import-live --dry-run - < bundle.json` on the test beta. The bundle carries users, their characters, Discord links, every map (as the same file the map export writes) with its owner, and each map's Discord server and derived grants. It names real accounts: keep it out of git and delete it after the window.
 6. Create the beta OIDC client in Alliance Auth, or add the beta callback `https://<beta-host>/auth/allianceauth/callback` to the existing client. Register that exact URI. No wildcards.
 7. Set `WORMHOLESYSTEMS_ALLOWED_URLS` on the plugin to the beta origin, and keep `WORMHOLESYSTEMS_URL` on the live origin until the sidebar should move.
 8. Prepare the beta environment: database URL, EVE client id and secret, Alliance Auth base URL, client id, and secret, the character-token broker credentials, Discord application values, and the public base URL. No secret goes in git.
@@ -20,17 +20,19 @@ Use example hosts only in tickets and configs that get committed. Real hosts, Di
 
 1. Put the live app in maintenance so new map writes stop.
 2. Take a second backup.
-3. Export each live map and import it into the beta, or restore a transformed database if a later migration script replaces the export. Check one chain: systems, connections, signatures, and access.
-4. Point DNS or the reverse proxy at the beta. Keep the live app installed and stopped, not deleted.
-5. Confirm Alliance Auth login, EVE login, a map load, and a signature paste.
-6. Confirm a Discord `/link` from an alt test account grants the role configured for that server, and that `/unlink` removes only that grant.
-7. Confirm a map with EVE-Scout sync on shows Thera or Turnur holes and drops a hole that is no longer in the public feed after one refresh.
+3. Run `php artisan wormies:export-beta /tmp/bundle.json` on live, copy the bundle to the beta host, and run `docker compose exec -T api wormholesystems import-live - < bundle.json`. Read its report: users created or merged, Discord links, maps, Discord member access, and every warning. A map whose Discord server is not `DISCORD_ACCESS_GUILD_ID` keeps its contents but not its Discord access. Running it again skips what is already imported. Check one chain: systems, connections, signatures, and access.
+4. Move live's Discord application to the beta: copy its `DISCORD_*` values into the beta environment, add `https://<beta-host>/discord/callback` as an OAuth2 redirect, set the Interactions Endpoint URL to `https://<beta-host>/discord/interactions`, and run `wormholesystems discord-register`. That replaces live's slash commands with the beta's. Linked users do not run `/link` again: their links came over in the bundle, and their first Alliance Auth login takes over the imported account.
+5. Point DNS or the reverse proxy at the beta. Keep the live app installed and stopped, not deleted.
+6. Confirm Alliance Auth login, EVE login, a map load, and a signature paste. Confirm a user who was linked on live still shows their Discord account without linking again.
+7. Confirm a Discord `/link` from an alt test account grants the role configured for that server, and that `/unlink` removes only that grant.
+8. Confirm a map with EVE-Scout sync on shows Thera or Turnur holes and drops a hole that is no longer in the public feed after one refresh.
 
 ## Rollback
 
 1. Point DNS or the proxy back at the live Laravel app.
 2. Start the live app against the backup taken at the start of the window if the beta accepted writes that must not stand. If the window was read-only after the backup, the pre-window backup is enough.
 3. Remove the beta callback from the OIDC client if it should not remain.
-4. Leave `WORMHOLESYSTEMS_URL` on the live origin.
+4. Point live's Discord application back at live (Interactions Endpoint URL) and run `php artisan discord:register-commands --global` there to put live's slash commands back.
+5. Leave `WORMHOLESYSTEMS_URL` on the live origin.
 
 Do not drop the live database as part of rollback.

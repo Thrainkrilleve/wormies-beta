@@ -318,7 +318,7 @@ fn discord_from_env(public_url: &str) -> Result<Option<DiscordConfig>, ConfigErr
 /// `DISCORD_ACCESS_GUILD_ID` turns the grant on. The role defaults to member.
 /// `DISCORD_ACCESS_ROLE_ID`, when set, also requires that Discord role in the server.
 /// `manager` and `owner` are refused: a Discord role does not hand out either.
-fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError> {
+pub fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError> {
     let Some(guild_id) = nonempty("DISCORD_ACCESS_GUILD_ID") else {
         return Ok(None);
     };
