@@ -564,6 +564,14 @@ At <https://discord.com/developers/applications>, create an application and take
 
 Add `https://your-domain/discord/callback` as an OAuth2 redirect, exactly.
 
+To grant map access from membership of one server, set `DISCORD_ACCESS_GUILD_ID` to that
+server's id and, optionally, `DISCORD_ACCESS_ROLE` to `viewer` or `member` (the default).
+`manager` and `owner` are refused. The id stays in the environment and is not written into
+the repository. A manager then turns **Grant access from Discord membership** on for each
+map that should use it. A member runs `/link` in that server and confirms the page while
+signed in. Grants set by hand are kept. `/unlink`, and unlinking from settings, remove only
+the access that came from Discord.
+
 Two things have to wait until the stack is running, because Discord checks them:
 
 1. Set the Interactions Endpoint URL to `https://your-domain/discord/interactions`. Discord

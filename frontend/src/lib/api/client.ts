@@ -206,6 +206,15 @@ export function createApi(
 		myScopes: (signal?: AbortSignal) => get<ScopeStatus[]>('/api/me/scopes', signal),
 		myDiscord: (signal?: AbortSignal) => get<DiscordAccount | null>('/api/me/discord', signal),
 		unlinkDiscord: () => post<null>('/api/me/discord/unlink', {}),
+		confirmDiscordAccess: (code: string) =>
+			post<{ grants: number }>('/api/discord-access/confirm', { code }),
+		discordMemberAccess: (mapId: number, signal?: AbortSignal) =>
+			get<{ enabled: boolean }>(`/api/maps/${mapId}/discord-access`, signal),
+		setDiscordMemberAccess: (mapId: number, enabled: boolean) =>
+			post<{ enabled: boolean }>(`/api/maps/${mapId}/discord-access`, {
+				map_id: mapId,
+				enabled,
+			}),
 		myPreferences: (signal?: AbortSignal) => get<UserPreferences>('/api/me/preferences', signal),
 		updatePreferences: (change: UpdateUserPreferences) =>
 			post<UserPreferences>('/api/me/preferences', change),

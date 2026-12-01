@@ -21,6 +21,7 @@ mod auth_identity;
 mod background;
 mod character_scopes;
 mod discord;
+mod discord_access;
 mod entities;
 mod esi_client;
 mod esi_token_rejected;
