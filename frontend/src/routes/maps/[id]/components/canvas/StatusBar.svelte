@@ -159,8 +159,8 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Content class="max-w-64">
-					{pilot?.name ?? 'The active character'} is not on this map's access list. You are viewing
-					through another character's access, so location sharing and waypoints will not work for them.
+					{pilot?.name ?? 'The active character'} is not on this map's access list. You are viewing through
+					another character's access, so location sharing and waypoints will not work for them.
 				</Tooltip.Content>
 			</Tooltip.Root>
 		{/if}
