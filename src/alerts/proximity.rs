@@ -45,6 +45,58 @@ impl Universe {
     fn neighbours(&self, id: i64) -> &[i64] {
         self.adjacency.get(&id).map_or(&[], Vec::as_slice)
     }
+
+    /// A graph built from undirected edges. Tests use this so they do not need the SDE.
+    pub fn from_edges(edges: &[(i64, i64)]) -> Universe {
+        let mut adjacency: HashMap<i64, Vec<i64>> = HashMap::new();
+        for &(from, to) in edges {
+            if from == ZARZAKH || to == ZARZAKH {
+                continue;
+            }
+            adjacency.entry(from).or_default().push(to);
+            adjacency.entry(to).or_default().push(from);
+        }
+        Universe { adjacency }
+    }
+
+    /// Whether `target` is at most `max_jumps` stargate hops from any origin.
+    ///
+    /// Wormholes are not edges here. Zero jumps means the target is itself an origin.
+    pub fn within(&self, origins: &[i64], target: i64, max_jumps: i32) -> bool {
+        if origins.is_empty() || max_jumps < 0 {
+            return false;
+        }
+        let mut distance: HashMap<i64, i32> = HashMap::new();
+        let mut queue = VecDeque::new();
+        for origin in origins {
+            if *origin == ZARZAKH {
+                continue;
+            }
+            if distance.insert(*origin, 0).is_none() {
+                queue.push_back(*origin);
+            }
+        }
+        if distance.contains_key(&target) {
+            return true;
+        }
+        while let Some(current) = queue.pop_front() {
+            let steps = distance[&current];
+            if steps >= max_jumps {
+                continue;
+            }
+            for next in self.neighbours(current) {
+                if *next == ZARZAKH || distance.contains_key(next) {
+                    continue;
+                }
+                distance.insert(*next, steps + 1);
+                if *next == target {
+                    return true;
+                }
+                queue.push_back(*next);
+            }
+        }
+        false
+    }
 }
 
 /// What the search found: how far, from where, and the way there.
@@ -258,6 +310,17 @@ mod tests {
 
     /// Asking about an ignored system, or from one, still gets an answer: the list keeps
     /// routes from passing through, not from starting or ending there.
+    #[test]
+    fn within_counts_stargate_hops_only() {
+        let gates = Universe::from_edges(&[(1, 2), (2, 3), (30100000, 1)]);
+        assert!(gates.within(&[1], 1, 0));
+        assert!(gates.within(&[1], 3, 2));
+        assert!(!gates.within(&[1], 3, 1));
+        assert!(!gates.within(&[], 1, 5));
+        assert!(!gates.within(&[1], 9, 5));
+        assert!(!gates.within(&[1], 30100000, 5));
+    }
+
     #[test]
     fn the_origin_and_the_target_are_exempt() {
         assert_eq!(nearest(&line(), &[1], &[], &[3], 3, 10).unwrap().jumps, 2);

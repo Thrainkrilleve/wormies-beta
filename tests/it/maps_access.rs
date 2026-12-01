@@ -276,6 +276,48 @@ async fn map_view_flags_an_active_character_without_its_own_grant() {
     assert!(!view.character_has_access);
 }
 
+/// The warning is for a map that actually limits who may use it. The owner row alone,
+/// and a public map, do not.
+#[tokio::test]
+async fn an_unrestricted_map_does_not_flag_the_active_character() {
+    use wormholesystems::maps::Actor;
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    add_character(&pool, w.owner.user_id, 1009, 2001, None).await;
+
+    let other = Actor {
+        user_id: w.owner.user_id,
+        character_id: 1009,
+    };
+    let view = get_map(&pool, other, GetMap { map_id: w.map_id })
+        .await
+        .unwrap();
+    assert!(view.character_has_access);
+
+    sqlx::query("update maps set is_public = true where id = $1")
+        .bind(w.map_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    set_access(
+        &pool,
+        w.owner,
+        SetAccess {
+            map_id: w.map_id,
+            subject_type: SubjectType::Character,
+            subject_id: 1002,
+            role: Role::Member,
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    let view = get_map(&pool, other, GetMap { map_id: w.map_id })
+        .await
+        .unwrap();
+    assert!(view.character_has_access);
+}
+
 #[tokio::test]
 async fn a_grant_can_be_given_a_date_it_runs_out_on() {
     let (pool, _db) = common::db::fresh().await;

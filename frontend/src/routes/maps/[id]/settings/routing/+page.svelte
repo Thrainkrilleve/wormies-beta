@@ -14,8 +14,10 @@
 	import SettingRow from '$lib/components/settings/SettingRow.svelte';
 	import * as Card from '$lib/components/ui/card';
 	import * as Select from '$lib/components/ui/select';
+	import { Input } from '$lib/components/ui/input';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Switch } from '$lib/components/ui/switch';
+	import { api } from '$lib/api/client';
 	import IgnoredSystemsCard from './IgnoredSystemsCard.svelte';
 	import { mapSettings } from '../context.svelte';
 
@@ -24,6 +26,20 @@
 	const settings = $derived(ctx.settings);
 	const ignoredQuery = createQuery(() => q.listIgnored(mapId));
 	const canManage = $derived(ctx.canManage);
+	let eveScoutSync = $state(false);
+	let eveScoutMaxJumps = $state(5);
+
+	$effect(() => {
+		const id = mapId;
+		if (!canManage) return;
+		api
+			.eveScoutSync(id)
+			.then((setting) => {
+				eveScoutSync = setting.enabled;
+				eveScoutMaxJumps = setting.max_jumps;
+			})
+			.catch(() => {});
+	});
 
 	const saveUserSettings = ctx.saveUserSettings;
 
@@ -146,6 +162,52 @@
 					/>
 				{/snippet}
 			</SettingRow>
+
+			{#if canManage}
+				<SettingRow
+					id="route-evescout-sync"
+					label="Keep EVE Scout on the map"
+					description="Every half hour, add public Thera and Turnur holes within the jump limit of home or a pinned system, and remove the ones this job placed that no longer qualify. Off by default. Hand-drawn connections stay."
+				>
+					{#snippet control()}
+						<Switch
+							checked={eveScoutSync}
+							aria-label="Keep EVE Scout on the map"
+							onCheckedChange={(v) => {
+								eveScoutSync = v;
+								api.setEveScoutSync(mapId, v, eveScoutMaxJumps).catch(() => {
+									eveScoutSync = !v;
+								});
+							}}
+						/>
+					{/snippet}
+				</SettingRow>
+				<SettingRow
+					id="route-evescout-jumps"
+					label="EVE Scout jump limit"
+					description="Keep a public hole only when its far side is this many stargate jumps from home or a pinned system. Zero keeps a hole only when the far side is itself home or pinned. No home and no pin keeps nothing."
+				>
+					{#snippet control()}
+						<Input
+							type="number"
+							min="0"
+							max="50"
+							class="w-20"
+							aria-label="EVE Scout jump limit"
+							value={eveScoutMaxJumps}
+							onchange={(event) => {
+								const next = Number(event.currentTarget.value);
+								if (!Number.isInteger(next) || next < 0 || next > 50) return;
+								const previous = eveScoutMaxJumps;
+								eveScoutMaxJumps = next;
+								api.setEveScoutSync(mapId, eveScoutSync, next).catch(() => {
+									eveScoutMaxJumps = previous;
+								});
+							}}
+						/>
+					{/snippet}
+				</SettingRow>
+			{/if}
 
 			<SettingRow
 				id="route-evescout"

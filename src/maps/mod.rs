@@ -11,6 +11,7 @@ pub mod command;
 pub mod connection;
 pub mod error;
 pub mod eve_scout;
+pub mod eve_scout_sync;
 pub mod ghost;
 pub mod history;
 pub mod ignored;

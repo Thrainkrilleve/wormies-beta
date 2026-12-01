@@ -497,6 +497,25 @@ pub struct GetMap {
     pub map_id: i64,
 }
 
+/// A map limits who may use it when it is private and someone other than the owner is
+/// currently on the access list. The owner row is created with every map and is not,
+/// by itself, a restriction.
+async fn map_restricts_access(pool: &PgPool, map_id: i64) -> Result<bool> {
+    let restricted = sqlx::query_scalar(
+        "select exists(
+            select 1 from map_access_live a
+            join maps root on root.id = map_root($1)
+            where a.map_id = $1
+              and not root.is_public
+              and a.role::text <> 'owner'
+         )",
+    )
+    .bind(map_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(restricted)
+}
+
 /// Read a map's graph: the map, its placed systems, and its connections. Viewer+. Live
 /// pilot locations are not included (that's the member-gated tracking path).
 pub async fn get_map(pool: &PgPool, actor: Actor, cmd: GetMap) -> Result<MapView> {
@@ -541,9 +560,11 @@ pub async fn read_map(
     let connections = super::connection::connections_with_stats(pool, cmd.map_id, None).await?;
 
     // Whether the acting character is covered, a different question from whether the user
-    // is. A guest has no character, and nothing to warn about.
+    // is. A guest has no character, and nothing to warn about. A public map, or one whose
+    // only entry is the owner, does not limit who may use it, so there is nothing to flag.
+    let restricts = map_restricts_access(pool, cmd.map_id).await?;
     let character_has_access = match reader.actor {
-        Some(actor) => {
+        Some(actor) if restricts => {
             sqlx::query_scalar!(
                 r#"select exists(
                    select 1 from map_access_live a
@@ -568,7 +589,7 @@ pub async fn read_map(
             .fetch_one(pool)
             .await?
         }
-        None => true,
+        _ => true,
     };
 
     let map = if hide_token {

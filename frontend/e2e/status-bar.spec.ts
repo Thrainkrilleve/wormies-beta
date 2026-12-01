@@ -215,7 +215,7 @@ test('a character outside every grant is warned about limited access', async ({ 
 	const mapId = await createMap(api, 'E2E Limited');
 	await gotoApp(page, `/maps/${mapId}`);
 	// The e2e identity owns this map through its own character, so no warning.
-	await expect(page.getByText('Limited access')).toHaveCount(0);
+	await expect(page.getByText('Limited map access')).toHaveCount(0);
 });
 
 test('stale connections are offered for a one-click sweep', async ({ page, api }) => {
