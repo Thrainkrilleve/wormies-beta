@@ -81,6 +81,15 @@ impl EveScout {
         }
     }
 
+    /// A fresh read. Unlike [`Self::connections`], a failure is returned and the previous
+    /// cache is left alone, so a sync can refuse to delete holes during an outage.
+    pub async fn try_connections(&self) -> Result<Arc<[EveScoutConnection]>, String> {
+        let edges = self.fetch().await?;
+        let edges: Arc<[EveScoutConnection]> = edges.into();
+        *self.cache.lock().expect("cache lock") = Some((Instant::now(), Arc::clone(&edges)));
+        Ok(edges)
+    }
+
     /// Every public hole out of both hubs. A failed read is an empty list, cached like any
     /// other, so an outage at EVE Scout costs one attempt a minute rather than one per
     /// viewer.

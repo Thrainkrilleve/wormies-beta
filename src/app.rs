@@ -200,7 +200,7 @@ pub async fn serve(config: Config) {
         crate::telemetry::metrics::serve(addr, db.clone()).await;
     }
     let user_hub = crate::realtime::UserHub::new();
-    let server = start_background(&config, &db, &sso, &tokens, &esi, &user_hub).await;
+    let (server, eve_scout) = start_background(&config, &db, &sso, &tokens, &esi, &user_hub).await;
     if let AuthMode::AllianceAuth(client) = &auth {
         crate::allianceauth::start_refresh(db.clone(), Arc::clone(client), esi.clone());
     }
@@ -226,9 +226,7 @@ pub async fn serve(config: Config) {
         auth,
         tabs: config.tabs,
         announcement: config.announcement.map(Arc::new),
-        eve_scout: Arc::new(crate::integrations::eve_scout::EveScout::new(
-            config.eve_scout_url,
-        )),
+        eve_scout,
         sentry_tunnel: config.web_sentry_dsn.as_deref().and_then(|dsn| {
             crate::telemetry::tunnel::Tunnel::new(dsn)
                 .map(Arc::new)
@@ -271,7 +269,10 @@ async fn start_background(
     tokens: &Arc<TokenCache>,
     esi: &EsiClient,
     user_hub: &crate::realtime::UserHub,
-) -> crate::server_status::ServerWatch {
+) -> (
+    crate::server_status::ServerWatch,
+    Arc<crate::integrations::eve_scout::EveScout>,
+) {
     // Is Tranquility up? Everything below that talks to ESI gates on it, so it is started
     // first.
     let server = crate::server_status::start(
@@ -316,6 +317,10 @@ async fn start_background(
         config.polling.skyhooks,
     );
     crate::maps::access::spawn_expiry_sweep(db.clone());
+    let eve_scout = Arc::new(crate::integrations::eve_scout::EveScout::new(
+        config.eve_scout_url.clone(),
+    ));
+    crate::maps::eve_scout_sync::start(db.clone(), Arc::clone(&eve_scout));
 
     // Discord alerts. One runtime shared by everything that can fire one, since the
     // stargate graph it holds is the expensive part.
@@ -363,7 +368,7 @@ async fn start_background(
     // Drop old alert deliveries and audit rows, and expired sessions.
     crate::retention::start(db.clone());
 
-    server
+    (server, eve_scout)
 }
 
 /// SIGTERM is what `docker stop` sends, Ctrl-C (SIGINT) what a terminal does. Either one

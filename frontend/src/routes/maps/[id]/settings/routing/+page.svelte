@@ -16,6 +16,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Switch } from '$lib/components/ui/switch';
+	import { api } from '$lib/api/client';
 	import IgnoredSystemsCard from './IgnoredSystemsCard.svelte';
 	import { mapSettings } from '../context.svelte';
 
@@ -24,6 +25,17 @@
 	const settings = $derived(ctx.settings);
 	const ignoredQuery = createQuery(() => q.listIgnored(mapId));
 	const canManage = $derived(ctx.canManage);
+	let eveScoutSync = $state(false);
+
+	$effect(() => {
+		const id = mapId;
+		if (!canManage) return;
+		api.eveScoutSync(id)
+			.then((setting) => {
+				eveScoutSync = setting.enabled;
+			})
+			.catch(() => {});
+	});
 
 	const saveUserSettings = ctx.saveUserSettings;
 
@@ -146,6 +158,27 @@
 					/>
 				{/snippet}
 			</SettingRow>
+
+			{#if canManage}
+				<SettingRow
+					id="route-evescout-sync"
+					label="Keep EVE Scout on the map"
+					description="Every half hour, add the public Thera and Turnur holes and remove the ones this job placed that are no longer in the feed. Off by default. Hand-drawn connections stay."
+				>
+					{#snippet control()}
+						<Switch
+							checked={eveScoutSync}
+							aria-label="Keep EVE Scout on the map"
+							onCheckedChange={(v) => {
+								eveScoutSync = v;
+								api.setEveScoutSync(mapId, v).catch(() => {
+									eveScoutSync = !v;
+								});
+							}}
+						/>
+					{/snippet}
+				</SettingRow>
+			{/if}
 
 			<SettingRow
 				id="route-evescout"

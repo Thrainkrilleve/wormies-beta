@@ -357,6 +357,10 @@ export function createApi(
 		// connections it added, the socket drives the refetch.
 		addEveScoutToMap: (cmd: AddEveScoutToMap) =>
 			post<number>(`/api/maps/${cmd.map_id}/evescout/add`, cmd),
+		eveScoutSync: (mapId: number, signal?: AbortSignal) =>
+			get<{ enabled: boolean }>(`/api/maps/${mapId}/evescout/sync`, signal),
+		setEveScoutSync: (mapId: number, enabled: boolean) =>
+			post<{ enabled: boolean }>(`/api/maps/${mapId}/evescout/sync`, { map_id: mapId, enabled }),
 		listWatchlist: (mapId: number, signal?: AbortSignal) =>
 			get<WatchlistEntry[]>(`/api/maps/${mapId}/watchlist`, signal),
 		addWatchlistEntry: (cmd: AddWatchlistEntry) =>
