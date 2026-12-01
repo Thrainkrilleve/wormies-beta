@@ -16,7 +16,7 @@ use super::eve_scout::{AddEveScoutConnections, EveScoutHole, HUBS, add_eve_scout
 use crate::integrations::eve_scout::EveScout;
 use crate::maps::connection::{RemoveConnection, remove_connection};
 
-const EVERY: Duration = Duration::from_secs(30 * 60);
+const EVERY: Duration = Duration::from_mins(30);
 
 /// Whether a manager wants the half-hour import.
 #[derive(Debug, Clone, Copy)]

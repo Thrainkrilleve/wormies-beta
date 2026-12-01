@@ -30,7 +30,8 @@
 	$effect(() => {
 		const id = mapId;
 		if (!canManage) return;
-		api.eveScoutSync(id)
+		api
+			.eveScoutSync(id)
 			.then((setting) => {
 				eveScoutSync = setting.enabled;
 			})
