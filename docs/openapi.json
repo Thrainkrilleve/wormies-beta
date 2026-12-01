@@ -2289,6 +2289,111 @@
         ]
       }
     },
+    "/api/maps/{id}/evescout/sync": {
+      "get": {
+        "tags": [
+          "eve scout"
+        ],
+        "summary": "`GET /api/maps/{id}/evescout/sync`. Manager+.",
+        "operationId": "sync_setting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveScoutSyncSetting"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "eve scout"
+        ],
+        "summary": "`POST /api/maps/{id}/evescout/sync`. Manager+. Off by default.",
+        "operationId": "set_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEveScoutSync"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveScoutSyncSetting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/maps/{id}/ignored": {
       "get": {
         "tags": [
@@ -7962,6 +8067,23 @@
           }
         }
       },
+      "EveScoutSyncSetting": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "max_jumps"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "max_jumps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stargate jumps a public hole may sit from home or a pinned system."
+          }
+        }
+      },
       "ExportFile": {
         "type": "object",
         "required": [
@@ -11421,6 +11543,27 @@
                 "$ref": "#/components/schemas/TimeStatus"
               }
             ]
+          }
+        }
+      },
+      "SetEveScoutSync": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "enabled",
+          "max_jumps"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_jumps": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

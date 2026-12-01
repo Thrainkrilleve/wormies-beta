@@ -22,6 +22,8 @@ You need the member role to use it.
 
 A manager can also turn on **Keep EVE Scout on the map** in routing settings. Every half hour the server adds holes the feed has and removes the ones it placed that the feed no longer lists. A failed fetch leaves the map as it is. Connections drawn by hand are left alone.
 
+Only a hole whose far side is within the **EVE Scout jump limit** of home or a pinned system is kept. The limit counts stargate jumps, defaulting to 5, and a manager can set it from 0 to 50. Zero keeps a hole only when the far side is itself home or pinned. A map with no home and no pinned system keeps nothing. Wormholes already drawn on the map do not shorten this distance.
+
 ## When to use it
 
 - **On** — for travel and logistics, where a public shortcut saves jumps.

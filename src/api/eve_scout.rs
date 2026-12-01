@@ -91,6 +91,8 @@ pub async fn add_to_map(
 #[ts(export)]
 pub struct EveScoutSyncSetting {
     pub enabled: bool,
+    /// Stargate jumps a public hole may sit from home or a pinned system.
+    pub max_jumps: i32,
 }
 
 /// `GET /api/maps/{id}/evescout/sync`. Manager+.
@@ -110,11 +112,11 @@ pub async fn sync_setting(
     require_role(&state.db, map_id, actor.user_id, Role::Manager).await?;
     let enabled = eve_scout_sync::is_enabled(&state.db, map_id)
         .await
-        .map_err(|message| crate::api::ApiError {
-            status: axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            message,
-        })?;
-    Ok(Json(EveScoutSyncSetting { enabled }))
+        .map_err(sync_failed)?;
+    let max_jumps = eve_scout_sync::max_jumps(&state.db, map_id)
+        .await
+        .map_err(sync_failed)?;
+    Ok(Json(EveScoutSyncSetting { enabled, max_jumps }))
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS, utoipa::ToSchema)]
@@ -122,6 +124,7 @@ pub async fn sync_setting(
 pub struct SetEveScoutSync {
     pub map_id: i64,
     pub enabled: bool,
+    pub max_jumps: i32,
 }
 
 /// `POST /api/maps/{id}/evescout/sync`. Manager+. Off by default.
@@ -151,11 +154,22 @@ pub async fn set_sync(
         },
     )
     .await
-    .map_err(|message| crate::api::ApiError {
-        status: axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-        message,
-    })?;
+    .map_err(sync_failed)?;
+    eve_scout_sync::set_max_jumps(&state.db, map_id, body.max_jumps)
+        .await
+        .map_err(|message| crate::api::ApiError {
+            status: axum::http::StatusCode::BAD_REQUEST,
+            message,
+        })?;
     Ok(Json(EveScoutSyncSetting {
         enabled: body.enabled,
+        max_jumps: body.max_jumps,
     }))
+}
+
+fn sync_failed(message: String) -> crate::api::ApiError {
+    crate::api::ApiError {
+        status: axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        message,
+    }
 }
