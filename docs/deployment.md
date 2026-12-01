@@ -572,6 +572,16 @@ map that should use it. A member runs `/link` in that server and confirms the pa
 signed in. Grants set by hand are kept. `/unlink`, and unlinking from settings, remove only
 the access that came from Discord.
 
+To require a Discord role as well as membership, set `DISCORD_ACCESS_ROLE_ID` to that role's
+id in the same server. Unset, being in the server is enough.
+
+Membership is checked again when a linked user signs in, and every hour for everyone holding
+access that came from Discord. This needs `DISCORD_BOT_TOKEN`, and the bot has to be in the
+server; without the token nothing is re-checked and the log says so at startup. When Discord
+says a user is no longer in the server, or no longer holds the required role, the access that
+came from Discord is removed. Grants set by hand are not touched. An error, a rate limit, or
+an outage counts as "unknown" and keeps the access until a later check gets an answer.
+
 Two things have to wait until the stack is running, because Discord checks them:
 
 1. Set the Interactions Endpoint URL to `https://your-domain/discord/interactions`. Discord

@@ -195,6 +195,7 @@ async fn finish(
         Ok(id) => id,
         Err(err) => return auth::server_error(err),
     };
+    crate::discord::access::recheck_on_sign_in(state, synced.user_id);
     let cookie = auth::session_cookie(session_id, state.cookie_security());
     let destination = flow.redirect_to.unwrap_or_else(|| "/".to_string());
     (jar.add(cookie), Redirect::to(&destination)).into_response()
