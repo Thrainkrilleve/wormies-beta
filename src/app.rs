@@ -321,6 +321,8 @@ async fn start_background(
         config.eve_scout_url.clone(),
     ));
     crate::maps::eve_scout_sync::start(db.clone(), Arc::clone(&eve_scout));
+    // Re-check Discord membership behind the derived map grants, hourly.
+    crate::discord::access::start(db.clone(), config.discord.as_ref());
 
     // Discord alerts. One runtime shared by everything that can fire one, since the
     // stargate graph it holds is the expensive part.

@@ -155,6 +155,8 @@ impl DiscordAccessRole {
 pub struct DiscordMapAccess {
     pub guild_id: String,
     pub role: DiscordAccessRole,
+    /// When set, a member must also hold this Discord role in the server to keep access.
+    pub required_role_id: Option<String>,
 }
 
 impl Config {
@@ -314,6 +316,7 @@ fn discord_from_env(public_url: &str) -> Result<Option<DiscordConfig>, ConfigErr
 }
 
 /// `DISCORD_ACCESS_GUILD_ID` turns the grant on. The role defaults to member.
+/// `DISCORD_ACCESS_ROLE_ID`, when set, also requires that Discord role in the server.
 /// `manager` and `owner` are refused: a Discord role does not hand out either.
 fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError> {
     let Some(guild_id) = nonempty("DISCORD_ACCESS_GUILD_ID") else {
@@ -337,7 +340,20 @@ fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError> {
             ));
         }
     };
-    Ok(Some(DiscordMapAccess { guild_id, role }))
+    let required_role_id = nonempty("DISCORD_ACCESS_ROLE_ID");
+    if let Some(id) = &required_role_id
+        && !crate::discord::is_snowflake(id)
+    {
+        return Err(ConfigError::Invalid(
+            "DISCORD_ACCESS_ROLE_ID",
+            "expected a Discord snowflake".into(),
+        ));
+    }
+    Ok(Some(DiscordMapAccess {
+        guild_id,
+        role,
+        required_role_id,
+    }))
 }
 
 /// The value of `key`, or `None` when it is unset or blank.

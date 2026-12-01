@@ -11,8 +11,8 @@ pub mod link;
 
 use serde::Deserialize;
 
-/// Discord's API root. Not overridable: the tests here are about signature verification and
-/// command shapes, not transport.
+/// Discord's API root. Only the membership check takes another root, so its tests can stub
+/// the guild-member endpoint.
 pub const API: &str = "https://discord.com/api/v10";
 
 /// Whether `id` is a Discord id: a snowflake, which is a decimal number of at most 20

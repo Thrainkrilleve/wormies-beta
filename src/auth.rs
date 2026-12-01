@@ -227,6 +227,7 @@ async fn finish_login(state: &AppState, jar: CookieJar, query: CallbackQuery) ->
             Ok(id) => id,
             Err(err) => return server_error(err),
         };
+    crate::discord::access::recheck_on_sign_in(state, user_id);
 
     let cookie = session_cookie(session_id, state.cookie_security());
     let destination = flow.redirect_to.unwrap_or_else(|| "/".to_string());
