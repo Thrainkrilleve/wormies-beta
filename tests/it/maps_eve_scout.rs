@@ -6,10 +6,11 @@ use crate::common;
 use common::catalog::{C247, THERA, seed_catalog, seed_thera};
 use common::{SYS_A, SYS_B, SYS_C, member_with_role, world};
 use sqlx::PgPool;
+use wormholesystems::alerts::proximity::Universe;
 use wormholesystems::maps::eve_scout::{
     AddEveScoutConnections, EveScoutHole, add_eve_scout_connections,
 };
-use wormholesystems::maps::eve_scout_sync::sync_map;
+use wormholesystems::maps::eve_scout_sync::{set_max_jumps, sync_map};
 use wormholesystems::maps::history::{MapIdBody, list_history, redo, undo};
 use wormholesystems::maps::map::{GetMap, get_map};
 use wormholesystems::maps::signatures::{AddSignature, add_signature, list_signatures};
@@ -360,16 +361,89 @@ async fn a_sync_places_the_feed_and_the_next_pass_drops_holes_that_left() {
         .execute(&pool)
         .await
         .unwrap();
+    add_system(
+        &pool,
+        w.owner,
+        AddSystem {
+            map_id: w.map_id,
+            solar_system_id: SYS_A,
+            x: 0.0,
+            y: 0.0,
+            alias: None,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "update map_solar_systems set is_home = true where map_id = $1 and solar_system_id = $2",
+    )
+    .bind(w.map_id)
+    .bind(SYS_A)
+    .execute(&pool)
+    .await
+    .unwrap();
 
+    let nowhere = Universe::from_edges(&[]);
     sync_map(
         &pool,
         w.map_id,
         &[(THERA, vec![hole(SYS_A, "THA-001", "FAR-001")])],
+        &nowhere,
     )
     .await
     .unwrap();
     assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 1);
 
-    sync_map(&pool, w.map_id, &[(THERA, vec![])]).await.unwrap();
+    sync_map(&pool, w.map_id, &[(THERA, vec![])], &nowhere)
+        .await
+        .unwrap();
     assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 0);
+}
+
+#[tokio::test]
+async fn a_sync_keeps_a_hole_within_the_jump_limit_and_drops_one_past_it() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    seed_catalog(&pool).await;
+    seed_thera(&pool).await;
+    add_system(
+        &pool,
+        w.owner,
+        AddSystem {
+            map_id: w.map_id,
+            solar_system_id: SYS_A,
+            x: 0.0,
+            y: 0.0,
+            alias: None,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "update map_solar_systems set is_pinned = true where map_id = $1 and solar_system_id = $2",
+    )
+    .bind(w.map_id)
+    .bind(SYS_A)
+    .execute(&pool)
+    .await
+    .unwrap();
+    set_max_jumps(&pool, w.map_id, 1).await.unwrap();
+
+    let holes = [(THERA, vec![hole(SYS_B, "THA-001", "FAR-001")])];
+    sync_map(&pool, w.map_id, &holes, &Universe::from_edges(&[]))
+        .await
+        .unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 0);
+
+    let one_gate = Universe::from_edges(&[(SYS_A, SYS_B)]);
+    sync_map(&pool, w.map_id, &holes, &one_gate).await.unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 1);
+
+    let two_gates = Universe::from_edges(&[(SYS_A, SYS_C), (SYS_C, SYS_B)]);
+    sync_map(&pool, w.map_id, &holes, &two_gates).await.unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 0);
+
+    set_max_jumps(&pool, w.map_id, 2).await.unwrap();
+    sync_map(&pool, w.map_id, &holes, &two_gates).await.unwrap();
+    assert_eq!(view(&pool, w.owner, w.map_id).await.connections.len(), 1);
 }

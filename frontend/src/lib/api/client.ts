@@ -358,9 +358,13 @@ export function createApi(
 		addEveScoutToMap: (cmd: AddEveScoutToMap) =>
 			post<number>(`/api/maps/${cmd.map_id}/evescout/add`, cmd),
 		eveScoutSync: (mapId: number, signal?: AbortSignal) =>
-			get<{ enabled: boolean }>(`/api/maps/${mapId}/evescout/sync`, signal),
-		setEveScoutSync: (mapId: number, enabled: boolean) =>
-			post<{ enabled: boolean }>(`/api/maps/${mapId}/evescout/sync`, { map_id: mapId, enabled }),
+			get<{ enabled: boolean; max_jumps: number }>(`/api/maps/${mapId}/evescout/sync`, signal),
+		setEveScoutSync: (mapId: number, enabled: boolean, maxJumps: number) =>
+			post<{ enabled: boolean; max_jumps: number }>(`/api/maps/${mapId}/evescout/sync`, {
+				map_id: mapId,
+				enabled,
+				max_jumps: maxJumps,
+			}),
 		listWatchlist: (mapId: number, signal?: AbortSignal) =>
 			get<WatchlistEntry[]>(`/api/maps/${mapId}/watchlist`, signal),
 		addWatchlistEntry: (cmd: AddWatchlistEntry) =>

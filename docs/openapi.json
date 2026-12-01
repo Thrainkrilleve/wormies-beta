@@ -8070,11 +8070,17 @@
       "EveScoutSyncSetting": {
         "type": "object",
         "required": [
-          "enabled"
+          "enabled",
+          "max_jumps"
         ],
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "max_jumps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stargate jumps a public hole may sit from home or a pinned system."
           }
         }
       },
@@ -11544,7 +11550,8 @@
         "type": "object",
         "required": [
           "map_id",
-          "enabled"
+          "enabled",
+          "max_jumps"
         ],
         "properties": {
           "enabled": {
@@ -11553,6 +11560,10 @@
           "map_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "max_jumps": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
