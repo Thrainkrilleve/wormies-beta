@@ -154,14 +154,13 @@
 					{#snippet child({ props })}
 						<Badge {...props} variant="outline" class="gap-1 border-amber-600/40 text-amber-500">
 							<TriangleAlertIcon />
-							Limited access
+							Limited map access
 						</Badge>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Content class="max-w-64">
-					You can see this map through another of your characters, but {pilot?.name ??
-						'the active character'} has no access of its own. Location sharing and waypoints will not
-					work for them.
+					{pilot?.name ?? 'The active character'} is not on this map's access list. You are viewing
+					through another character's access, so location sharing and waypoints will not work for them.
 				</Tooltip.Content>
 			</Tooltip.Root>
 		{/if}
