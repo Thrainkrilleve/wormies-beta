@@ -198,7 +198,11 @@ pub async fn register(application_id: &str, bot_token: &str) -> Result<(), Strin
             super::API
         ))
         .header("authorization", format!("Bot {bot_token}"))
-        .json(&json!([definition()]))
+        .json(&{
+            let mut commands = vec![definition()];
+            commands.extend(super::access::command_definitions());
+            commands
+        })
         .send()
         .await
         .map_err(|err| err.to_string())?;
@@ -218,6 +222,9 @@ pub async fn run(state: &AppState, interaction: &Interaction) -> String {
     let Some(data) = interaction.data.as_ref() else {
         return "That command arrived empty.".into();
     };
+    if data.name == "link" || data.name == "unlink" {
+        return super::access::reply(state, interaction, data).await;
+    }
     let user_id = super::user_for(&state.db, &sender.id).await;
     let Some(user_id) = user_id else {
         return unlinked();

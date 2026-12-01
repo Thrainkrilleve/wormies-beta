@@ -29,6 +29,8 @@ fn callbacks(pool: &PgPool) -> Router {
         redirect_uri: "http://localhost/discord/callback".into(),
         public_key: "00".into(),
         bot_token: None,
+        public_url: "https://example.com".into(),
+        access: None,
     }));
     Router::new()
         .route("/auth/login", get(wormholesystems::auth::login))

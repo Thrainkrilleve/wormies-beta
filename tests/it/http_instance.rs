@@ -124,6 +124,8 @@ async fn the_bot_invite_needs_a_bot_token() {
             redirect_uri: "http://localhost/discord/callback".into(),
             public_key: "00".into(),
             bot_token: bot_token.map(Into::into),
+            public_url: "https://example.com".into(),
+            access: None,
         }))
     };
     let invite = async |config| {

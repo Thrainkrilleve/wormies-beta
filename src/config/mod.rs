@@ -119,6 +119,42 @@ pub struct DiscordConfig {
     pub public_key: String,
     /// Only needed to post as the bot; account linking and slash commands work without it.
     pub bot_token: Option<String>,
+    /// The browser origin, so `/link` can hand back an absolute confirm page.
+    pub public_url: String,
+    /// Set when this instance grants map access from one Discord server. The guild id
+    /// stays in the environment; it is never written into the repository.
+    pub access: Option<DiscordMapAccess>,
+}
+
+/// Membership of one Discord server, and the map role it grants. Never manager or owner:
+/// those stay a decision a person makes on the access page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscordAccessRole {
+    Viewer,
+    Member,
+}
+
+impl DiscordAccessRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Member => "member",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "viewer" => Some(Self::Viewer),
+            "member" => Some(Self::Member),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DiscordMapAccess {
+    pub guild_id: String,
+    pub role: DiscordAccessRole,
 }
 
 impl Config {
@@ -152,7 +188,7 @@ impl Config {
             grid: grid_from_env(),
             esi_base_url: std::env::var("ESI_BASE_URL")
                 .unwrap_or_else(|_| crate::esi::BASE_URL.to_string()),
-            discord: discord_from_env(),
+            discord: discord_from_env(&public)?,
             uploads_dir: nonempty("UPLOADS_DIR")
                 .map_or_else(|| std::path::PathBuf::from("data/uploads"), Into::into),
             allowed_logins: allowlist("ALLOWED_AFFILIATION_IDS")?,
@@ -253,14 +289,55 @@ fn eve_credential(
     }
 }
 
-fn discord_from_env() -> Option<DiscordConfig> {
-    Some(DiscordConfig {
-        client_id: nonempty("DISCORD_CLIENT_ID")?,
-        client_secret: nonempty("DISCORD_CLIENT_SECRET")?,
-        redirect_uri: nonempty("DISCORD_REDIRECT_URI")?,
-        public_key: nonempty("DISCORD_PUBLIC_KEY")?,
+fn discord_from_env(public_url: &str) -> Result<Option<DiscordConfig>, ConfigError> {
+    let Some(client_id) = nonempty("DISCORD_CLIENT_ID") else {
+        return Ok(None);
+    };
+    let Some(client_secret) = nonempty("DISCORD_CLIENT_SECRET") else {
+        return Ok(None);
+    };
+    let Some(redirect_uri) = nonempty("DISCORD_REDIRECT_URI") else {
+        return Ok(None);
+    };
+    let Some(public_key) = nonempty("DISCORD_PUBLIC_KEY") else {
+        return Ok(None);
+    };
+    Ok(Some(DiscordConfig {
+        client_id,
+        client_secret,
+        redirect_uri,
+        public_key,
         bot_token: nonempty("DISCORD_BOT_TOKEN"),
-    })
+        public_url: public_url.trim_end_matches('/').to_string(),
+        access: discord_access_from_env()?,
+    }))
+}
+
+/// `DISCORD_ACCESS_GUILD_ID` turns the grant on. The role defaults to member.
+/// `manager` and `owner` are refused: a Discord role does not hand out either.
+fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError> {
+    let Some(guild_id) = nonempty("DISCORD_ACCESS_GUILD_ID") else {
+        return Ok(None);
+    };
+    let snowflake =
+        (1..=20).contains(&guild_id.len()) && guild_id.bytes().all(|b| b.is_ascii_digit());
+    if !snowflake {
+        return Err(ConfigError::Invalid(
+            "DISCORD_ACCESS_GUILD_ID",
+            "expected a Discord snowflake".into(),
+        ));
+    }
+    let role = match nonempty("DISCORD_ACCESS_ROLE").as_deref() {
+        None | Some("member") => DiscordAccessRole::Member,
+        Some("viewer") => DiscordAccessRole::Viewer,
+        Some(_) => {
+            return Err(ConfigError::Invalid(
+                "DISCORD_ACCESS_ROLE",
+                "expected viewer or member".into(),
+            ));
+        }
+    };
+    Ok(Some(DiscordMapAccess { guild_id, role }))
 }
 
 /// The value of `key`, or `None` when it is unset or blank.
@@ -368,6 +445,20 @@ mod tests {
         assert!(nonempty("WS_TEST_BLANK").is_none());
         assert!(nonempty("WS_TEST_UNSET_ENTIRELY").is_none());
         assert_eq!(nonempty("WS_TEST_FILLED").as_deref(), Some("kept"));
+    }
+
+    #[test]
+    fn a_discord_access_role_is_viewer_or_member() {
+        assert_eq!(
+            DiscordAccessRole::parse("member"),
+            Some(DiscordAccessRole::Member)
+        );
+        assert_eq!(
+            DiscordAccessRole::parse("viewer"),
+            Some(DiscordAccessRole::Viewer)
+        );
+        assert_eq!(DiscordAccessRole::parse("manager"), None);
+        assert_eq!(DiscordAccessRole::parse("owner"), None);
     }
 
     #[test]

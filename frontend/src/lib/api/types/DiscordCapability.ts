@@ -14,4 +14,13 @@ bot: boolean,
  * Where to add the bot to a server, when there is one. It has to be in a server to
  * post to its channels, and Discord only lets it DM people it shares a server with.
  */
-invite_url: string | null, };
+invite_url: string | null, 
+/**
+ * Whether `/link` in the configured server can grant map access. The guild id stays
+ * in the environment and is not reported here.
+ */
+member_access: boolean, 
+/**
+ * `viewer` or `member` when member access is on. Never manager or owner.
+ */
+access_role: string | null, };

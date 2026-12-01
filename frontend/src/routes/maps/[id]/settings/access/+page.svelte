@@ -35,6 +35,10 @@
 	const access = $derived(accessQuery.data ?? []);
 	const instanceQuery = createQuery(() => q.instance());
 	const allianceAuth = $derived(instanceQuery.data?.auth.provider === 'allianceauth');
+	const memberAccessAvailable = $derived(instanceQuery.data?.discord.member_access ?? false);
+	const accessRole = $derived(instanceQuery.data?.discord.access_role ?? 'member');
+	let discordMembers = $state(false);
+
 	const aaSubjectsQuery = createQuery(() => ({
 		...q.aaAccessSubjects(),
 		enabled: allianceAuth,
@@ -42,6 +46,16 @@
 	const aaSubjects = $derived(aaSubjectsQuery.data ?? []);
 
 	const canManage = $derived(ctx.canManage);
+
+	$effect(() => {
+		const id = mapId;
+		if (!canManage || !memberAccessAvailable) return;
+		api.discordMemberAccess(id)
+			.then((setting) => {
+				discordMembers = setting.enabled;
+			})
+			.catch(() => {});
+	});
 
 	let filter = $state('');
 	const sort = sortState('map-access-sort', ['name', 'subject_type', 'role', 'expires_at'], {
@@ -267,6 +281,39 @@
 		/>
 	</Card.Content>
 </Card.Root>
+
+{#if canManage && memberAccessAvailable}
+	<Card.Root class="mt-6" data-testid="discord-member-access">
+		<Card.Header>
+			<Card.Title>Discord members</Card.Title>
+			<Card.Description>
+				People in the Discord server this instance is configured for can use /link, confirm while
+				signed in, and receive the {accessRole} role on each of their characters. A grant set on this
+				page is kept. Unlinking removes only the access that came from Discord.
+			</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<SettingRow
+				id="discord-member-access"
+				label="Grant access from Discord membership"
+				description="Off until a manager turns it on for this map."
+			>
+				{#snippet control()}
+					<Switch
+						checked={discordMembers}
+						aria-label="Grant access from Discord membership"
+						onCheckedChange={(value) => {
+							discordMembers = value;
+							api.setDiscordMemberAccess(mapId, value).catch(() => {
+								discordMembers = !value;
+							});
+						}}
+					/>
+				{/snippet}
+			</SettingRow>
+		</Card.Content>
+	</Card.Root>
+{/if}
 
 <!-- Sharing lives here because it answers the same question as the grants (who can see the
      chain) for people without an account. -->

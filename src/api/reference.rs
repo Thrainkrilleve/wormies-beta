@@ -119,6 +119,11 @@ pub struct DiscordCapability {
     /// Where to add the bot to a server, when there is one. It has to be in a server to
     /// post to its channels, and Discord only lets it DM people it shares a server with.
     pub invite_url: Option<String>,
+    /// Whether `/link` in the configured server can grant map access. The guild id stays
+    /// in the environment and is not reported here.
+    pub member_access: bool,
+    /// `viewer` or `member` when member access is on. Never manager or owner.
+    pub access_role: Option<String>,
 }
 
 /// What the bot asks for when it is added: see channels, send messages with embeds, and
@@ -145,11 +150,17 @@ pub fn bot_invite_url(client_id: &str) -> String {
 )]
 pub async fn instance(State(state): State<AppState>) -> ApiResult<Instance> {
     let bot = state.discord.as_ref().filter(|d| d.bot_token.is_some());
+    let access = state
+        .discord
+        .as_ref()
+        .and_then(|discord| discord.access.as_ref());
     Ok(Json(Instance {
         discord: DiscordCapability {
             linking: state.discord.is_some(),
             bot: bot.is_some(),
             invite_url: bot.map(|d| bot_invite_url(&d.client_id)),
+            member_access: access.is_some(),
+            access_role: access.map(|access| access.role.as_str().to_string()),
         },
         auth: AuthCapability {
             provider: state.auth.kind(),

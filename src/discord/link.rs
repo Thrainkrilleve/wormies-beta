@@ -188,6 +188,7 @@ struct TokenResponse {
 
 /// Forget the link, and stop anything that depended on it.
 pub async fn unlink(pool: &sqlx::PgPool, user_id: i64) {
+    super::access::drop_grants(pool, user_id).await;
     let _ = sqlx::query!("delete from discord_accounts where user_id = $1", user_id)
         .execute(pool)
         .await;

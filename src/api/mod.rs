@@ -13,6 +13,7 @@ pub mod access;
 pub mod alerts;
 pub mod background_image;
 pub mod connections;
+pub mod discord_access;
 pub mod eve_scout;
 pub mod extract;
 pub mod history;
@@ -343,6 +344,7 @@ fn areas() -> OpenApiRouter<AppState> {
         .merge(ignored::routes())
         .merge(search::routes())
         .merge(access::routes())
+        .merge(discord_access::routes())
         .merge(history::routes())
         .merge(killmails::routes())
         .merge(structures::routes())

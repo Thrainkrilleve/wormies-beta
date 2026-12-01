@@ -126,6 +126,85 @@
         ]
       }
     },
+    "/api/discord-access/confirm": {
+      "post": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "`POST /api/discord-access/confirm`. Signed in. Uses the one-time code from `/link`.",
+        "operationId": "confirm_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDiscordLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordLinkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Discord map access is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The code is unknown, used, or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That Discord account belongs to someone else",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/effects": {
       "get": {
         "tags": [
@@ -1985,6 +2064,111 @@
         },
         "security": [
           {},
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/maps/{id}/discord-access": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "`GET /api/maps/{id}/discord-access`. Manager+.",
+        "operationId": "member_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMemberAccess"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "`POST /api/maps/{id}/discord-access`. Manager+. Off by default.",
+        "operationId": "set_member_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The map",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDiscordMemberAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMemberAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "security": [
           {
             "bearer": []
           },
@@ -7547,6 +7731,17 @@
           }
         }
       },
+      "ConfirmDiscordLink": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectionJump": {
         "type": "object",
         "required": [
@@ -7837,9 +8032,17 @@
         "type": "object",
         "required": [
           "linking",
-          "bot"
+          "bot",
+          "member_access"
         ],
         "properties": {
+          "access_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`viewer` or `member` when member access is on. Never manager or owner."
+          },
           "bot": {
             "type": "boolean",
             "description": "Whether the bot can post to a channel or DM. Needs a bot token on top of the rest;\na plain webhook destination works without it."
@@ -7854,6 +8057,34 @@
           "linking": {
             "type": "boolean",
             "description": "Whether an account can be linked at all: the OAuth half of the application."
+          },
+          "member_access": {
+            "type": "boolean",
+            "description": "Whether `/link` in the configured server can grant map access. The guild id stays\nin the environment and is not reported here."
+          }
+        }
+      },
+      "DiscordLinkResult": {
+        "type": "object",
+        "required": [
+          "grants"
+        ],
+        "properties": {
+          "grants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Character grants written or refreshed. A grant set by hand is not one of them."
+          }
+        }
+      },
+      "DiscordMemberAccess": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -7891,6 +8122,18 @@
             "description": "The end the bookmark leads to."
           },
           "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "What every error answers with.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
             "type": "string"
           }
         }
@@ -11421,6 +11664,22 @@
                 "$ref": "#/components/schemas/TimeStatus"
               }
             ]
+          }
+        }
+      },
+      "SetDiscordMemberAccess": {
+        "type": "object",
+        "required": [
+          "map_id",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "map_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

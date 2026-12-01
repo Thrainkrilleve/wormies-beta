@@ -4,6 +4,7 @@
 //! it holds the application's key, so the bot is a route in this server rather than a second
 //! long-lived thing to deploy, reconnect and supervise.
 
+pub mod access;
 pub mod commands;
 pub mod interactions;
 pub mod link;
