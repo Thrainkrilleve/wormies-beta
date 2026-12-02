@@ -4,6 +4,7 @@
 //! code. What needs a database is the role a user actually gets.
 
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use axum::http::StatusCode;
 
@@ -14,6 +15,8 @@ use wormholesystems::allianceauth;
 use wormholesystems::allowlist::{AffiliationAllowlist, CreatorRule};
 use wormholesystems::app::AuthMode;
 use wormholesystems::config::{AllianceAuthConfig, AllianceAuthEnv};
+use wormholesystems::db::PgTokenStore;
+use wormholesystems::esi::{Token, TokenStore};
 use wormholesystems::maps::access::{self, SetAccess, effective_role, named_subject_id};
 use wormholesystems::maps::map::may_create_map;
 use wormholesystems::maps::{Role, SubjectType};
@@ -168,23 +171,10 @@ async fn an_esi_refresh_token_in_the_claims_is_not_stored() {
     assert!(profile.admitted(&config));
     assert!(!format!("{profile:?}").contains(secret));
 
-    let characters = profile
-        .characters
-        .iter()
-        .map(|character| allianceauth::LinkedCharacter {
-            character_id: character.character_id,
-            name: character.name.clone(),
-            owner_hash: character.owner_hash.clone(),
-            corporation_id: None,
-            alliance_id: None,
-            corporation: None,
-            alliance: None,
-            scopes: character.scopes.clone(),
-        })
-        .collect::<Vec<_>>();
-    let synced = allianceauth::upsert_account(&pool, &profile, &characters, "oidc-refresh", None)
-        .await
-        .unwrap();
+    let synced =
+        allianceauth::upsert_account(&pool, &profile, &linked(&profile), "oidc-refresh", None)
+            .await
+            .unwrap();
 
     let esi_refresh: Option<String> =
         sqlx::query_scalar("select refresh_token from esi_tokens where character_id = 1100")
@@ -216,6 +206,92 @@ async fn an_esi_refresh_token_in_the_claims_is_not_stored() {
         .await
         .unwrap();
     assert_eq!(aa_user, "77");
+}
+
+fn linked(profile: &allianceauth::AaProfile) -> Vec<allianceauth::LinkedCharacter> {
+    profile
+        .characters
+        .iter()
+        .map(|character| allianceauth::LinkedCharacter {
+            character_id: character.character_id,
+            name: character.name.clone(),
+            owner_hash: character.owner_hash.clone(),
+            corporation_id: None,
+            alliance_id: None,
+            corporation: None,
+            alliance: None,
+            scopes: character.scopes.clone(),
+        })
+        .collect()
+}
+
+/// A character added with EVE SSO to an Alliance Auth account, which Alliance Auth does not
+/// hold, survives the next sync, and so does an EVE token on one Alliance Auth does hold.
+/// One that only Alliance Auth ever lent a token for is dropped once Alliance Auth drops it.
+#[tokio::test]
+async fn characters_added_with_eve_survive_an_alliance_auth_sync() {
+    let (pool, _db) = common::db::fresh().await;
+    let document = serde_json::json!({
+        "sub": "88",
+        "character_id": 2100,
+        "character_name": "Main",
+        "permissions": ["wormholesystems.access_wormholesystems"],
+        "state": "Member",
+        "characters": [
+            {"character_id": 2100, "character_name": "Main", "scopes": []},
+            {"character_id": 2200, "character_name": "Old alt", "scopes": []}
+        ]
+    });
+    let config = config();
+    let profile = allianceauth::parse(&document, &config).unwrap();
+    let synced = allianceauth::upsert_account(&pool, &profile, &linked(&profile), "r", None)
+        .await
+        .unwrap();
+    let user = synced.user_id;
+
+    // The scanner, added here with EVE SSO, and an EVE token granted for the main.
+    add_character(&pool, user, 2300, 98_000_001, None).await;
+    let store = PgTokenStore::new(pool.clone());
+    for id in [2100, 2300] {
+        store
+            .save(
+                id,
+                &Token {
+                    access_token: "access".into(),
+                    refresh_token: format!("eve-{id}"),
+                    expires_at: SystemTime::now() + Duration::from_mins(20),
+                    scopes: vec!["esi-location.read_location.v1".into()],
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    // Alliance Auth no longer lists the old alt.
+    let document = serde_json::json!({
+        "sub": "88",
+        "character_id": 2100,
+        "character_name": "Main",
+        "permissions": ["wormholesystems.access_wormholesystems"],
+        "state": "Member",
+        "characters": [{"character_id": 2100, "character_name": "Main", "scopes": []}]
+    });
+    let profile = allianceauth::parse(&document, &config).unwrap();
+    allianceauth::upsert_account(&pool, &profile, &linked(&profile), "r", None)
+        .await
+        .unwrap();
+
+    let mut held: Vec<i64> = sqlx::query_scalar("select id from characters where user_id = $1")
+        .bind(user)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    held.sort_unstable();
+    assert_eq!(held, vec![2100, 2300]);
+    for id in [2100, 2300] {
+        let token = store.load(id).await.unwrap().expect("EVE token kept");
+        assert_eq!(token.refresh_token, format!("eve-{id}"));
+    }
 }
 
 /// The router with Alliance Auth as the only provider.
@@ -265,7 +341,8 @@ async fn the_plugins_sidebar_link_starts_the_sign_in() {
 }
 
 /// `ALLIANCEAUTH_ONLY=false`, as on the Laravel build: `/eve` signs in with EVE SSO beside
-/// Alliance Auth, and an account that came from EVE SSO adds characters there too.
+/// Alliance Auth, and every account adds characters there, Alliance Auth ones included;
+/// `/auth/allianceauth?link=true` still syncs what Alliance Auth holds.
 #[tokio::test]
 async fn eve_sso_beside_alliance_auth() {
     let (pool, _db) = common::db::fresh().await;
@@ -284,6 +361,22 @@ async fn eve_sso_beside_alliance_auth() {
     assert!(location.starts_with(aa), "{location}");
     let location = sign_in_goes_to(&both, "/auth/login?link=true", Some(&session)).await;
     assert!(location.starts_with(eve), "{location}");
+
+    // The same account, now with an Alliance Auth identity.
+    sqlx::query("update users set aa_user_id = '99' where id = $1")
+        .bind(w.owner.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for path in [
+        "/auth/login?link=true",
+        "/auth/login?scopes=esi-location.read_location.v1",
+    ] {
+        let location = sign_in_goes_to(&both, path, Some(&session)).await;
+        assert!(location.starts_with(eve), "{path}: {location}");
+    }
+    let location = sign_in_goes_to(&both, "/auth/allianceauth?link=true", Some(&session)).await;
+    assert!(location.starts_with(aa), "{location}");
 
     let only = aa_app(&pool);
     let response = common::app::get(only.clone(), "/eve", None).await;

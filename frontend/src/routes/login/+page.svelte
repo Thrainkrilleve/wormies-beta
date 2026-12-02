@@ -23,7 +23,10 @@
 		returnTo ? `/auth/login?return_to=${encodeURIComponent(returnTo)}` : '/auth/login',
 	);
 	// EVE SSO beside Alliance Auth, for pilots without an Alliance Auth account.
-	const eveHref = $derived(returnTo ? `/eve?return_to=${encodeURIComponent(returnTo)}` : '/eve');
+	// Under /auth, which every proxy setup already sends to the API.
+	const eveHref = $derived(
+		returnTo ? `/auth/eve/login?return_to=${encodeURIComponent(returnTo)}` : '/auth/eve/login',
+	);
 
 	// What EVE's consent screen will list, in the words of what each is for.
 	const scopes = [

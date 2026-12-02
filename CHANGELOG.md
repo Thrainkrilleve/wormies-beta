@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-02
+
+### Added
+
+- A warning, once per character, when Alliance Auth lends no ESI token for it (`no_token`), and one when pilots are active but none of their characters has had a usable token for 10 minutes. Both used to drop out of tracking without a word. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+
+- Jumps go on the map from the location poll, whether or not anyone has the map open. A tracked pilot's jump out of a mapped system through a wormhole places the system and connects it (or resolves the lone unflown hole there); stargate jumps change nothing, as before. An open map still asks which signature it was and links the answer to that connection. Until now only an open map tab drew jumps, as on the Laravel build. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+
+### Changed
+
+- With EVE SSO beside Alliance Auth, **Add character** and **Grant missing permissions** go through EVE for every account, Alliance Auth ones included, so a pilot can add a scanner alt that Alliance Auth does not hold. An Alliance Auth sync keeps those characters and their EVE tokens, and **Sync from Alliance Auth** on the characters page still pulls in what Alliance Auth holds. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+- `docs/allianceauth.md` and `docs/ROLLOUT.md` cover EVE SSO beside Alliance Auth and the permission every admitted state needs for tracking. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+
+### Fixed
+
+- The bundled Caddyfile, and the proxy rules `wsctl integrate` prints, send `/eve/*` to the API, so EVE SSO beside Alliance Auth can return to the Laravel build's `/eve/callback`. The sign-in button now starts at `/auth/eve/login`, which every setup already routes. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+
 ## [0.1.4] - 2026-12-02
 
 ### Added
@@ -61,7 +78,8 @@ First tagged release of this build.
 - The limited-access badge shows only when the active character is left out of a restricted map. ([#6](https://github.com/Thrainkrilleve/wormies-beta/pull/6))
 - Images publish to this repository's own GitHub registry name, amd64 only. `import-live --dry-run` counts characters and Discord grants too. ([#10](https://github.com/Thrainkrilleve/wormies-beta/pull/10))
 
-[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.1...v0.1.2

@@ -156,7 +156,7 @@ pub async fn upsert_account(
     }
     detach_missing(&mut tx, user_id, &ids).await?;
     prefer_main(&mut tx, user_id, main.character_id).await?;
-    retarget_sessions(&mut tx, user_id, main.character_id, &ids).await?;
+    retarget_sessions(&mut tx, user_id, main.character_id).await?;
     store_membership_tx(&mut tx, user_id, &profile.groups, profile.state.as_deref()).await?;
     sqlx::query!(
         "insert into aa_credentials (user_id, refresh_token)
@@ -357,9 +357,16 @@ async fn detach_missing(
     user_id: i64,
     ids: &[i64],
 ) -> Result<(), sqlx::Error> {
+    // A character added here with EVE SSO is not in Alliance Auth's list; it stays while
+    // its EVE token works.
     sqlx::query!(
         "update characters set user_id = null, is_preferred = false
-         where user_id = $1 and id <> all($2::bigint[])",
+         where user_id = $1 and id <> all($2::bigint[])
+           and not exists (
+               select 1 from esi_tokens t
+               where t.character_id = characters.id
+                 and t.refresh_token is not null and t.rejected_at is null
+           )",
         user_id,
         ids,
     )
@@ -389,14 +396,14 @@ async fn retarget_sessions(
     tx: &mut sqlx::PgConnection,
     user_id: i64,
     main_id: i64,
-    ids: &[i64],
 ) -> Result<(), sqlx::Error> {
+    // Only sessions acting as a character the account no longer holds.
     sqlx::query!(
         "update sessions set active_character_id = $2
-         where user_id = $1 and active_character_id <> all($3::bigint[])",
+         where user_id = $1
+           and active_character_id not in (select id from characters where user_id = $1)",
         user_id,
         main_id,
-        ids,
     )
     .execute(&mut *tx)
     .await?;

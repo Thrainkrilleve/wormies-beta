@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update characters set user_id = null, is_preferred = false\n         where user_id = $1 and id <> all($2::bigint[])\n           and not exists (\n               select 1 from esi_tokens t\n               where t.character_id = characters.id\n                 and t.refresh_token is not null and t.rejected_at is null\n           )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dce0fbc5ce87220a2897320758b12f81579b93fb0716614693e7018081007555"
+}

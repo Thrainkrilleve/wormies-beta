@@ -13,7 +13,7 @@ use crate::config::{Deployment, Direct, Proxy, Router, Site};
 use crate::ui;
 
 /// The paths the API answers. Everything else is the frontend's.
-pub(crate) const API_PATHS: [&str; 4] = ["/api/*", "/ws/*", "/auth/*", "/discord/*"];
+pub(crate) const API_PATHS: [&str; 5] = ["/api/*", "/ws/*", "/auth/*", "/discord/*", "/eve/*"];
 
 pub(crate) const API_HOST: &str = "wormholesystems-api:3000";
 pub(crate) const WEB_HOST: &str = "wormholesystems-web:3001";
@@ -311,7 +311,7 @@ mod tests {
     fn the_caddy_block_routes_the_api_paths_and_the_rest() {
         assert_eq!(
             caddy_split(URL),
-            "https://map.example.com {\n\t@api path /api/* /ws/* /auth/* /discord/*\n\thandle @api {\n\t\treverse_proxy wormholesystems-api:3000\n\t}\n\thandle {\n\t\treverse_proxy wormholesystems-web:3001\n\t}\n}\n"
+            "https://map.example.com {\n\t@api path /api/* /ws/* /auth/* /discord/* /eve/*\n\thandle @api {\n\t\treverse_proxy wormholesystems-api:3000\n\t}\n\thandle {\n\t\treverse_proxy wormholesystems-web:3001\n\t}\n}\n"
         );
     }
 
@@ -332,7 +332,7 @@ mod tests {
     fn the_nginx_block_uses_the_hostname_and_the_loopback_ports() {
         let block = nginx_split(URL, 4000, 4001);
         assert!(block.contains("server_name map.example.com;"));
-        assert!(block.contains("location ~ ^/(api|ws|auth|discord)/ {"));
+        assert!(block.contains("location ~ ^/(api|ws|auth|discord|eve)/ {"));
         assert!(block.contains("proxy_pass http://127.0.0.1:4000;"));
         assert!(block.contains("proxy_pass http://127.0.0.1:4001;"));
         assert!(block.contains("proxy_set_header Upgrade $http_upgrade;"));
@@ -351,7 +351,7 @@ mod tests {
         );
         assert!(labels.contains("  api:\n    labels:\n"));
         assert!(labels.contains(
-            "traefik.http.routers.wormholesystems-api.rule=Host(`map.example.com`) && (PathPrefix(`/api/`) || PathPrefix(`/ws/`) || PathPrefix(`/auth/`) || PathPrefix(`/discord/`))"
+            "traefik.http.routers.wormholesystems-api.rule=Host(`map.example.com`) && (PathPrefix(`/api/`) || PathPrefix(`/ws/`) || PathPrefix(`/auth/`) || PathPrefix(`/discord/`) || PathPrefix(`/eve/`))"
         ));
         assert!(
             labels.contains(

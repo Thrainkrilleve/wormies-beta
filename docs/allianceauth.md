@@ -61,6 +61,17 @@ On the Alliance Auth site (`https://auth.example.com` in this example):
 
 The token broker returns a short-lived ESI access token only. Wormhole Systems does not persist Alliance Auth's ESI refresh tokens.
 
+Two checks people trip over:
+
+- **Every state or group in `AA_ALLOWED_STATES` / `AA_ALLOWED_GROUPS` also needs `access_wormholesystems`.** The OIDC application decides who may sign in, but the token broker only lends a token to an account holding that permission. A state that can sign in without it signs in fine and is never tracked: the broker answers `no_token`, logged once per character as "Alliance Auth lends no ESI token for this character".
+- **The OIDC application's own states and groups come first.** A pilot outside them gets Alliance Auth's "External OAuth Denied" page and never reaches Wormhole Systems. Non-superusers also need `allianceauth_oidc.access_oidc`.
+
+## Pilots outside Alliance Auth
+
+`ALLIANCEAUTH_ONLY=false` offers **Sign in with EVE Online** beside Alliance Auth, as the Laravel build did. Allies, guests from a Discord `/link`, and anyone without an Alliance Auth account sign in with EVE SSO, and their ESI tokens are kept by Wormhole Systems. It needs an EVE application (`EVE_CLIENT_ID`, `EVE_CLIENT_SECRET`) whose callback is `EVE_REDIRECT_URI`: `https://map.example.com/eve/callback` is the Laravel build's address, so its application works unchanged. Who sees what is still each map's access list; anyone with an EVE character can sign in, as on the Laravel build unless `ALLOWED_AFFILIATION_IDS` is set.
+
+With EVE SSO on, **Add character** and **Grant missing permissions** use EVE for every account, including one that signed in through Alliance Auth: a pilot can add a scanner alt without registering it in Alliance Auth first. Those characters keep their own EVE token, which comes before anything Alliance Auth lends, and an Alliance Auth sync leaves them on the account. **Sync from Alliance Auth** on the characters page (`/auth/allianceauth?link=true`) pulls in the characters Alliance Auth holds.
+
 ## Claims the plugin should emit
 
 Wormhole Systems reads these from userinfo (scope-bound claims live there, not in the id token, unless the client asks for them):

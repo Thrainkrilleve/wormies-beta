@@ -246,14 +246,33 @@ async fn link_existing(
         ));
     };
     link(tx, cmd.map_id, signature_pk, connection_id).await?;
-    Ok(Effect::new(
+    // The server may have drawn this jump before the pilot said which hole it was; what
+    // they said about it in the same answer lands on that connection too.
+    set_status(tx, cmd, connection_id).await?;
+    let mut steps = undo_signature(cmd.map_id, before);
+    let mut renamed = None;
+    if cmd.alias.is_some() {
+        let placed = sqlx::query_scalar!(
+            "select id from map_solar_systems where map_id = $1 and solar_system_id = $2",
+            cmd.map_id,
+            cmd.to_solar_system_id,
+        )
+        .fetch_optional(&mut **tx)
+        .await?;
+        if placed.is_some() {
+            let (id, _, alias_undo) = place_target(tx, cmd, placed).await?;
+            steps.extend(alias_undo);
+            renamed = Some(id);
+        }
+    }
+    let effect = Effect::new(
         "tracking.linked",
         "matched a jump to a signature",
         CommandOutput::None,
     )
     .undo_with(MapCommand::Sequence(Sequence {
         map_id: cmd.map_id,
-        steps: undo_signature(cmd.map_id, before),
+        steps,
     }))
     .emit(MapEvent::SignatureChanged {
         map_id: cmd.map_id,
@@ -262,7 +281,14 @@ async fn link_existing(
     .emit(MapEvent::ConnectionChanged {
         map_id: cmd.map_id,
         connection_id,
-    }))
+    });
+    Ok(match renamed {
+        Some(id) => effect.emit(MapEvent::SystemDetailsChanged {
+            map_id: cmd.map_id,
+            map_solar_system_id: id,
+        }),
+        None => effect,
+    })
 }
 
 /// The destination's name and its placement, if the map has one. Refuses abyssal space and

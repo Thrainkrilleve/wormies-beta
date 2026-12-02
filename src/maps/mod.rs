@@ -6,6 +6,7 @@
 
 pub mod access;
 pub mod alerts;
+pub mod autotrack;
 pub mod background;
 pub mod command;
 pub mod connection;

@@ -43,6 +43,7 @@ mod killmail_stream;
 mod live_import;
 mod map_creators;
 mod maps_access;
+mod maps_autotrack;
 mod maps_concurrency;
 mod maps_connection;
 mod maps_eve_scout;

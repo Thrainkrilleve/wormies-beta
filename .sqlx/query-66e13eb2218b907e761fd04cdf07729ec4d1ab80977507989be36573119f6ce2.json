@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update sessions set active_character_id = $2\n         where user_id = $1\n           and active_character_id not in (select id from characters where user_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66e13eb2218b907e761fd04cdf07729ec4d1ab80977507989be36573119f6ce2"
+}

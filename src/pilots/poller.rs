@@ -19,6 +19,7 @@
 
 use std::collections::HashSet;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +48,10 @@ const POLL_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a tier may fail on every tick before it is an error rather than a warning.
 const FAILING_FOR: Duration = Duration::from_mins(15);
 
+/// How long pilots may be active with not one of their characters holding a usable token
+/// before that is said. Nobody is tracked then, and no poll fails to say so.
+const UNTRACKABLE_FOR: Duration = Duration::from_mins(10);
+
 /// A poll's outcome. A missing scope is not a failure: that field is simply not tracked.
 type Poll = Result<(), String>;
 
@@ -73,6 +78,9 @@ struct Poller {
     db: Semaphore,
     tier_one_failing: Streak,
     tier_two_failing: Streak,
+    /// Tier-1 polls this tick that had a token with the online scope.
+    trackable: AtomicUsize,
+    untrackable: Streak,
 }
 
 impl Poller {
@@ -143,6 +151,8 @@ pub fn start(
         db: Semaphore::new(db),
         tier_one_failing: Streak::new(FAILING_FOR),
         tier_two_failing: Streak::new(FAILING_FOR),
+        trackable: AtomicUsize::new(0),
+        untrackable: Streak::new(UNTRACKABLE_FOR),
     });
     let (one, one_server) = (Arc::clone(&poller), server.clone());
     spawn_every("tracking tier-1", Duration::from_secs(60), move || {
@@ -184,11 +194,29 @@ async fn poll_online_all(poller: &Arc<Poller>, changed: &Changed) -> Result<(), 
     // dropped out of polling are let go.
     let ids: HashSet<i64> = due.iter().map(|d| d.character_id).collect();
     poller.tokens.retain(|id| ids.contains(&id));
+    poller.trackable.store(0, Ordering::Relaxed);
     run_polls("tier-1", &poller.tier_one_failing, &due, |d| {
         poll_online(Arc::clone(poller), d, changed.clone())
     })
     .await;
+    note_trackable(poller, due.len());
     Ok(())
+}
+
+/// Say so when pilots are active but none of their characters can be tracked: every token
+/// refused, missing a scope, or not lent by Alliance Auth. Each of those skips quietly.
+fn note_trackable(poller: &Poller, active: usize) {
+    if active == 0 || poller.trackable.load(Ordering::Relaxed) > 0 {
+        poller.untrackable.record_success();
+        return;
+    }
+    if poller.untrackable.record_failure(Instant::now()) {
+        tracing::warn!(
+            characters = active,
+            "tracking: pilots are active, but for {} minutes none of their characters has had a token with the online scope, so nobody is being tracked",
+            UNTRACKABLE_FOR.as_secs() / 60
+        );
+    }
 }
 
 /// Tier 2: location + ship, every 5s, for currently-online characters of active users.
@@ -410,6 +438,7 @@ async fn poll_online(poller: Arc<Poller>, due: Due, changed: Changed) -> Poll {
     if !token.has_scope(Scope::ReadOnline) {
         return Ok(());
     }
+    poller.trackable.fetch_add(1, Ordering::Relaxed);
     let status = poller
         .esi
         .character_online(&token.access_token, due.character_id)
@@ -533,6 +562,13 @@ async fn poll_location(
                 .await
         {
             tracing::error!("jump capture failed for character {id}: {err}");
+        }
+        // After the transit, so the connection this makes claims it. Before the pilot's
+        // tabs hear they moved, so an open map finds the jump already drawn.
+        if let Err(err) =
+            crate::maps::autotrack::map_jump(&poller.pool, id, prev, location.solar_system_id).await
+        {
+            tracing::error!("mapping a jump failed for character {id}: {err}");
         }
     }
     Ok((true, location.structure_id))

@@ -1,7 +1,10 @@
-// Building the chain as you fly it. Watching the active character's system is the whole
-// trick, and every guard here exists because something other than a jump also changes that
-// number: switching character, logging in, taking a gate, running a filament. Anything ambiguous is dropped
-// rather than guessed at.
+// Building the chain as you fly it. The server maps every jump it polls, tab or no tab
+// (`src/maps/autotrack.rs`); this is the half only an open map can do: asking which
+// signature the hole was, and linking the answer to the connection the server drew.
+// Watching the active character's system is the whole trick, and every guard here exists
+// because something other than a jump also changes that number: switching character,
+// logging in, taking a gate, running a filament. Anything ambiguous is dropped rather than
+// guessed at.
 
 import { ghostAliases, ghostsFrom, existingConnection } from '$lib/map/ghosts';
 import { detectJump } from '$lib/map/jump-detection';
@@ -184,28 +187,8 @@ export class JumpTracker {
 		);
 
 		// Nothing to ask about: the question is off, or no signature on the origin could be
-		// this hole.
-		if (!map.settings()?.prompt_for_signature || groups.likely.length === 0) {
-			if (linked) return;
-			// Nobody to ask, but the chain already says there is exactly one unflown hole
-			// here: that is the one just flown.
-			if (ghosts.size === 1) {
-				const [ghost] = ghosts.values();
-				// A hole scanned and named before anyone flew it keeps that name.
-				const named = map.systems().find((s) => s.id === ghost)?.alias;
-				const alias = named ? undefined : await this.suggestAliasFor(origin, toSystemId, existing);
-				this.resolve(ghost, toSystemId, { alias: alias?.trim() || undefined });
-				return;
-			}
-			this.submit({
-				origin,
-				targetSolarSystemId: toSystemId,
-				signaturePk: null,
-				alias: await this.suggestAliasFor(origin, toSystemId, existing),
-				at: this.placeNear(origin),
-			});
-			return;
-		}
+		// this hole. The server has drawn the jump already, the lone unflown hole included.
+		if (!map.settings()?.prompt_for_signature || groups.likely.length === 0) return;
 
 		// One question at a time: a second pilot's jump waits its turn.
 		if (this.prompt !== null) {
@@ -298,9 +281,16 @@ export class JumpTracker {
 		const size =
 			choice.size ?? sizeForJumpMass(type?.max_jump_mass) ?? fromSignature.size ?? undefined;
 
+		// The server usually draws the jump before the pilot answers. Then the answer only
+		// links the signature to that connection; the hole it was drawn as goes on its own.
+		const arrival = this.map.systems().find((s) => solarSystemId(s) === choice.targetSolarSystemId);
+		const drawn =
+			arrival?.kind === 'system' &&
+			existingConnection(choice.origin, arrival, this.map.connections(), this.map.sigs()) !== null;
+
 		// That signature is already drawn as an unflown hole: this jump says where it goes,
 		// and carries everything the dialog was told about it.
-		if (signature?.connection_id != null) {
+		if (!drawn && signature?.connection_id != null) {
 			const ghost = ghostsFrom(choice.origin, this.map.systems(), this.map.connections()).get(
 				signature.connection_id,
 			);
@@ -317,17 +307,7 @@ export class JumpTracker {
 
 		// Nothing picked, and the hole is already drawn: there is nothing left to record, and
 		// asking the server to add it again is only refused.
-		if (signature === null) {
-			const arrival = this.map
-				.systems()
-				.find((s) => solarSystemId(s) === choice.targetSolarSystemId);
-			if (
-				arrival?.kind === 'system' &&
-				existingConnection(choice.origin, arrival, this.map.connections(), this.map.sigs())
-			) {
-				return;
-			}
-		}
+		if (signature === null && drawn) return;
 
 		this.map.trackJump({
 			from_map_solar_system_id: choice.origin.id,

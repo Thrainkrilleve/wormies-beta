@@ -36,15 +36,27 @@ impl PgTokenStore {
     }
 
     /// Record scopes without a credential. Used when Alliance Auth holds the ESI refresh
-    /// token and only lends a short-lived access token. Replaces any previous row.
+    /// token and only lends a short-lived access token. Replaces any previous row, except
+    /// a working EVE SSO token: a pilot who granted one here keeps it, and it comes first.
     pub async fn save_scopes(&self, character_id: i64, scopes: &[String]) -> EsiResult<()> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!(
-            "DELETE FROM esi_tokens WHERE character_id = $1",
+            "DELETE FROM esi_tokens WHERE character_id = $1
+               AND (refresh_token IS NULL OR rejected_at IS NOT NULL)",
             character_id
         )
         .execute(&mut *tx)
         .await?;
+        let kept = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM esi_tokens WHERE character_id = $1"#,
+            character_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if kept > 0 {
+            tx.commit().await?;
+            return Ok(());
+        }
         let token_id = sqlx::query_scalar!(
             "INSERT INTO esi_tokens (character_id, access_token, token_expires_at, refresh_token)
              VALUES ($1, null, null, null) RETURNING id",

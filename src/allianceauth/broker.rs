@@ -4,6 +4,8 @@
 //! client id and secret) and `{"character_id": N}`. The reply is an access token only.
 //! A refresh token in that reply is ignored, and nothing is written to `esi_tokens`.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use futures_util::future::BoxFuture;
@@ -18,6 +20,9 @@ pub struct TokenBroker {
     base_url: String,
     client_id: String,
     client_secret: String,
+    /// Characters Alliance Auth has answered `no_token` for, so each is logged once
+    /// rather than on every poll. A character leaves it when a token comes back.
+    missing: Arc<Mutex<HashSet<i64>>>,
 }
 
 impl std::fmt::Debug for TokenBroker {
@@ -41,6 +46,7 @@ impl TokenBroker {
             base_url: base_url.into(),
             client_id: client_id.into(),
             client_secret: client_secret.into(),
+            missing: Arc::default(),
         }
     }
 
@@ -58,6 +64,18 @@ impl TokenBroker {
             .await?;
         let status = response.status();
         if status == reqwest::StatusCode::NOT_FOUND {
+            // Without this the character just drops out of tracking, and nothing says why.
+            if self
+                .missing
+                .lock()
+                .expect("missing lock")
+                .insert(character_id)
+            {
+                tracing::warn!(
+                    character_id,
+                    "Alliance Auth lends no ESI token for this character: its account needs                      the access_wormholesystems permission there and a token with the location                      scopes, or the pilot can sign in with EVE Online instead"
+                );
+            }
             return Err(EsiError::TokenRejected);
         }
         if !status.is_success() {
@@ -69,6 +87,10 @@ impl TokenBroker {
                 "character token broker returned no access token".into(),
             ));
         }
+        self.missing
+            .lock()
+            .expect("missing lock")
+            .remove(&character_id);
         let expires_in = body.expires_in.unwrap_or(1200);
         Ok(Token {
             access_token: body.access_token,

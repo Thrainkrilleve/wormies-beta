@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select tab.id as \"map_id!\", mus.map_id as \"root_id!\", f.id as \"origin_id!\",\n                  f.position_x as \"origin_x!\", f.position_y as \"origin_y!\",\n                  mus.suggest_alias as \"suggest_alias!\"\n           from map_user_settings mus\n           join maps tab on coalesce(tab.parent_id, tab.id) = mus.map_id\n           join map_solar_systems f on f.map_id = tab.id and f.solar_system_id = $2\n           where mus.user_id = $1 and mus.tracking_allowed\n             and exists (\n                 select 1 from map_user_roles r\n                 where r.map_id = mus.map_id and r.user_id = $1 and r.role <> 'viewer'\n             )\n             and (\n                 $4 = any(mus.tracked_character_ids)\n                 or (cardinality(mus.tracked_character_ids) = 0 and (\n                     exists (select 1 from sessions s\n                             where s.user_id = $1 and s.active_character_id = $4\n                               and s.expires_at > now())\n                     or exists (select 1 from characters c\n                                where c.id = $4 and c.user_id = $1 and c.is_preferred)\n                 ))\n             )\n             and not exists (\n                 select 1 from map_connections c\n                 join map_solar_systems a on a.id = c.from_system\n                 join map_solar_systems b on b.id = c.to_system\n                 where c.map_id = tab.id\n                   and ((a.solar_system_id = $2 and b.solar_system_id = $3)\n                        or (a.solar_system_id = $3 and b.solar_system_id = $2))\n             )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "maps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "root_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_user_settings",
+            "name": "map_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origin_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "origin_x!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "origin_y!",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "suggest_alias!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "map_user_settings",
+            "name": "suggest_alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fb601e6815ed5843f53fb2a8a287f7e39235f61c7c41aff11289b76d03c0e30f"
+}

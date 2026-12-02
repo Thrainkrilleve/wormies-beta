@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select g.id, g.alias from map_connections c\n           join map_solar_systems g\n             on g.id = case when c.from_system = $2 then c.to_system else c.from_system end\n           where c.map_id = $1 and (c.from_system = $2 or c.to_system = $2)\n             and g.solar_system_id is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "alias",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "eefdd3120ac677cd78c9ea7af24ff29401ba781f95ba0e2617104687d53adc55"
+}
