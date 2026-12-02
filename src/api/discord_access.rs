@@ -31,6 +31,15 @@ pub struct ConfirmDiscordLink {
 pub struct DiscordLinkResult {
     /// Character grants written or refreshed. A grant set by hand is not one of them.
     pub grants: i64,
+    /// The maps that grant access from Discord, for the page to open after linking.
+    pub maps: Vec<DiscordAccessMap>,
+}
+
+#[derive(Debug, Serialize, ts_rs::TS, utoipa::ToSchema)]
+#[ts(export)]
+pub struct DiscordAccessMap {
+    pub id: i64,
+    pub name: String,
 }
 
 /// `POST /api/discord-access/confirm`. Signed in. Uses the one-time code from `/link`.
@@ -58,9 +67,21 @@ pub async fn confirm_link(
         .as_ref()
         .and_then(|discord| discord.access.as_ref());
     match access::confirm(&state.db, actor.user_id, &body.code, access).await {
-        Ok(grants) => Ok(Json(DiscordLinkResult {
-            grants: i64::try_from(grants).unwrap_or(i64::MAX),
-        })),
+        Ok(grants) => {
+            let maps = access::enabled_maps(&state.db)
+                .await
+                .map_err(|message| ApiError {
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    message,
+                })?
+                .into_iter()
+                .map(|(id, name)| DiscordAccessMap { id, name })
+                .collect();
+            Ok(Json(DiscordLinkResult {
+                grants: i64::try_from(grants).unwrap_or(i64::MAX),
+                maps,
+            }))
+        }
         Err(ConfirmError::Unavailable) => Err(ApiError {
             status: StatusCode::BAD_REQUEST,
             message: "Discord map access is not configured".into(),

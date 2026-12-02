@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- After a Discord `/link` is confirmed, the page opens the map that grants access from Discord. With more than one such map it lists them. ([#18](https://github.com/Thrainkrilleve/wormies-beta/pull/18))
+
 ## [0.1.3] - 2026-12-02
 
 ### Fixed

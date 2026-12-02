@@ -8105,6 +8105,22 @@
           }
         }
       },
+      "DiscordAccessMap": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "DiscordAccount": {
         "type": "object",
         "description": "A linked account, as the frontend shows it.",
@@ -8172,13 +8188,21 @@
       "DiscordLinkResult": {
         "type": "object",
         "required": [
-          "grants"
+          "grants",
+          "maps"
         ],
         "properties": {
           "grants": {
             "type": "integer",
             "format": "int64",
             "description": "Character grants written or refreshed. A grant set by hand is not one of them."
+          },
+          "maps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscordAccessMap"
+            },
+            "description": "The maps that grant access from Discord, for the page to open after linking."
           }
         }
       },

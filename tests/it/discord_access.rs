@@ -112,6 +112,12 @@ async fn link_in_the_configured_server_grants_the_role_on_opted_in_maps() {
         Some(("member".into(), Some("discord".into())))
     );
     assert_eq!(role_of(&pool, other.id, 1002).await, None);
+    // The page opens the map after linking: only the opted-in one is offered.
+    let maps = access::enabled_maps(&pool).await.expect("enabled maps");
+    assert_eq!(
+        maps.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![w.map_id]
+    );
 }
 
 #[tokio::test]
