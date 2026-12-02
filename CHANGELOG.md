@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Merged upstream through `5885418`: tabs on every map (the `TABS_MAP_IDS` setting is gone), corrected wormhole effect strengths, map layout fixes, and the desktop overlay on the landing page.
+
+### Added
+
+- A weekly workflow opens a pull request when upstream has new commits, or an issue when they conflict. `docs/UPSTREAM.md` is the checklist for a sync.
+
 ## [0.1.0] - 2026-12-01
 
 First tagged release of this build.

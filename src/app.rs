@@ -47,8 +47,6 @@ pub struct AppState {
     pub map_creators: crate::allowlist::CreatorRule,
     /// EVE SSO, or Alliance Auth when that provider is configured.
     pub auth: AuthMode,
-    /// Which maps may be split into tabs.
-    pub tabs: crate::maps::tabs::TabsFor,
     /// The site-wide banner, if the operator set one.
     pub announcement: Option<Arc<crate::announcement::Announcement>>,
     /// EVE Scout's public Thera and Turnur holes, with the last read cached.
@@ -224,7 +222,6 @@ pub async fn serve(config: Config) {
                 .and_then(|aa| aa.map_creator_group.clone()),
         },
         auth,
-        tabs: config.tabs,
         announcement: config.announcement.map(Arc::new),
         eve_scout,
         sentry_tunnel: config.web_sentry_dsn.as_deref().and_then(|dsn| {

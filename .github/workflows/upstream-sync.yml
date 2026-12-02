@@ -1,0 +1,127 @@
+name: Upstream sync
+
+# Once a week, look for new commits on the upstream project's main. When there are some,
+# merge them into a `sync/upstream-<date>` branch and open a pull request for review.
+# When the merge conflicts, open an issue naming the files instead; the merge is then done
+# by hand (docs/UPSTREAM.md).
+#
+# It never pushes to main and never merges anything.
+#
+# Pushes and pull requests made with GITHUB_TOKEN do not start other workflows, so CI does
+# not run on its own on the pull request this opens: close and reopen the pull request to
+# start it. Opening pull requests from a workflow also needs "Allow GitHub Actions to create
+# and approve pull requests" under Settings > Actions > General.
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/WormholeSystems/wormholesystems.git
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Is upstream ahead?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git remote add upstream "$UPSTREAM"
+          git fetch --quiet upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Nothing new upstream."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          open=$(gh pr list --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("sync/upstream-"))] | length')
+          if [ "$open" != "0" ]; then
+            echo "A sync pull request is already open; merge or close it first."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "new=true"
+            echo "branch=sync/upstream-$(date -u +%Y-%m-%d)"
+            echo "upstream=$(git rev-parse --short upstream/main)"
+            echo "count=$(git rev-list --count --no-merges HEAD..upstream/main)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Merge
+        id: merge
+        if: steps.check.outputs.new == 'true'
+        run: |
+          git config user.name "Thrainkrilleve"
+          git config user.email "Thrainkrilleve@users.noreply.github.com"
+          git checkout -b "${{ steps.check.outputs.branch }}"
+          if git merge --no-ff --no-edit upstream/main \
+            -m "Merge upstream main (${{ steps.check.outputs.upstream }})" \
+            -m "Signed-off-by: Thrainkrilleve <Thrainkrilleve@users.noreply.github.com>"; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "clean=false"
+              echo "files<<EOF"
+              git diff --name-only --diff-filter=U
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            git merge --abort
+          fi
+
+      - name: Open the pull request
+        if: steps.merge.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.check.outputs.branch }}
+          COUNT: ${{ steps.check.outputs.count }}
+          REV: ${{ steps.check.outputs.upstream }}
+        run: |
+          git push origin "$BRANCH"
+          log=$(git log --oneline --no-merges main..upstream/main)
+          body=$(printf '%s\n' \
+            "$COUNT new upstream commits, through \`$REV\`. The merge had no conflicts." \
+            "" \
+            "**CI does not start on its own here: close and reopen this pull request to run it.**" \
+            "" \
+            "Before merging, go through docs/UPSTREAM.md." \
+            "" \
+            "\`\`\`" "$log" "\`\`\`")
+          gh pr create --base main --head "$BRANCH" \
+            --title "Sync with upstream ($REV)" --body "$body"
+
+      - name: Report the conflict
+        if: steps.merge.outputs.clean == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: ${{ steps.merge.outputs.files }}
+          REV: ${{ steps.check.outputs.upstream }}
+          COUNT: ${{ steps.check.outputs.count }}
+        run: |
+          title="Upstream sync needs a hand merge ($REV)"
+          if gh issue list --state open --search "in:title \"$title\"" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "Already reported."
+            exit 0
+          fi
+          body=$(printf '%s\n' \
+            "$COUNT new upstream commits, through \`$REV\`. Merging them into main conflicts in:" \
+            "" \
+            "$(printf '%s\n' "$FILES" | sed -e "s/^/- \`/" -e "s/\$/\`/")" \
+            "" \
+            "Do the merge by hand; docs/UPSTREAM.md has the steps.")
+          gh issue create --title "$title" --body "$body"
