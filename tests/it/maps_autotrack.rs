@@ -5,7 +5,8 @@ use crate::common;
 use common::map::place;
 use common::{SYS_A, SYS_B, SYS_C, member_with_role, world};
 use sqlx::PgPool;
-use wormholesystems::maps::autotrack::map_jump;
+use wormholesystems::maps::autotrack::{map_found, map_jump};
+use wormholesystems::maps::ignored::{AddIgnoredSystem, add_ignored_system};
 use wormholesystems::maps::jumps::record_transit;
 use wormholesystems::maps::map::{GetMap, get_map};
 use wormholesystems::maps::signatures::{AddSignature, add_signature, list_signatures};
@@ -184,4 +185,76 @@ async fn the_signature_answer_links_the_drawn_connection() {
     .await
     .unwrap();
     assert_eq!(alias.as_deref(), Some("B1"));
+}
+
+/// Make a seeded system wormhole space, as a C3.
+async fn wormhole(pool: &PgPool, solar_system_id: i64) {
+    sqlx::query("update solar_systems set wormhole_class_id = 3 where id = $1")
+        .bind(solar_system_id)
+        .execute(pool)
+        .await
+        .expect("update solar_systems");
+}
+
+/// A pilot found in a wormhole the map lacks puts it there, unconnected, once; the chain
+/// then grows from it.
+#[tokio::test]
+async fn the_wormhole_a_pilot_logs_in_to_goes_on_the_map() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let pilot = w.owner.character_id;
+    place(&pool, w.owner, w.map_id, SYS_A).await;
+    track(&pool, w.map_id, w.owner.user_id, &[pilot]).await;
+    wormhole(&pool, SYS_B).await;
+
+    map_found(&pool, pilot, SYS_B).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A, SYS_B]);
+    assert_eq!(connections(&pool, w.map_id).await, 0);
+
+    // Seen again: already there.
+    map_found(&pool, pilot, SYS_B).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A, SYS_B]);
+
+    map_jump(&pool, pilot, SYS_B, SYS_C).await.unwrap();
+    assert_eq!(connections(&pool, w.map_id).await, 1);
+}
+
+/// Known space, a map that keeps the system off, and a pilot who does not build the map
+/// add nothing.
+#[tokio::test]
+async fn only_a_tracked_pilot_in_wormhole_space_adds_a_system() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let pilot = w.owner.character_id;
+    place(&pool, w.owner, w.map_id, SYS_A).await;
+
+    // Sharing off.
+    wormhole(&pool, SYS_B).await;
+    map_found(&pool, pilot, SYS_B).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A]);
+
+    // Known space.
+    track(&pool, w.map_id, w.owner.user_id, &[pilot]).await;
+    map_found(&pool, pilot, SYS_C).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A]);
+
+    // Built by another of their characters.
+    track(&pool, w.map_id, w.owner.user_id, &[pilot + 1]).await;
+    map_found(&pool, pilot, SYS_B).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A]);
+
+    // Kept off the map.
+    track(&pool, w.map_id, w.owner.user_id, &[pilot]).await;
+    add_ignored_system(
+        &pool,
+        w.owner,
+        AddIgnoredSystem {
+            map_id: w.map_id,
+            solar_system_id: SYS_B,
+        },
+    )
+    .await
+    .expect("add_ignored_system");
+    map_found(&pool, pilot, SYS_B).await.unwrap();
+    assert_eq!(placed(&pool, w.owner, w.map_id).await, vec![SYS_A]);
 }

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update character_status s\n           set online = false, last_online_at = now(), updated_at = now()\n           from characters c\n           where c.id = s.character_id and s.online\n             and not exists (select 1 from polled_characters p\n                             where p.character_id = c.id)\n           returning s.character_id, c.user_id as \"user_id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "character_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "character_status",
+            "name": "character_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "0a50a0bf49a185f5b052dab5df9ca662bb6bcc7d6835de3da577b0ad569ef0c0"
+}

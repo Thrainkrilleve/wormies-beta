@@ -56,7 +56,7 @@ Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`
 | Structure list and structure fuel alerts | Beta only | |
 | Skyhooks and sovereignty | Present | |
 | Autopilot, wormhole filters, route preference, waypoints | Present | |
-| Character presence and jump tracking | Present | Also maps jumps from the location poll with no map open; the Laravel build needed an open tab. |
+| Character presence and jump tracking | Present | Also maps jumps from the location poll with no tab open, polls pilots who share their movements on a map whether or not a tab is open, and puts the wormhole a pilot logs in to on the map. The Laravel build needed an open tab for all of it. |
 | Live server status indicator | Beta only | |
 
 ## Deferred

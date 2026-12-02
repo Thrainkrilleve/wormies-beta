@@ -18,6 +18,16 @@ origin and connected. The connection starts with no signature, because nobody wa
 an open map still asks which signature it was, and the answer links it to that connection
 and names the system. A pilot a desktop app is mapping is left to it.
 
+A jump needs a placed origin, so a pilot who is already out in a wormhole the map lacks
+would never extend it. The poller's first location read after a pilot logs in (or after
+the API restarts) is a **first sighting**: if they are in wormhole space, the system goes
+on every map they build that does not have it and does not ignore it, unconnected, beside
+home (`autotrack::map_found`). Their jumps from there chain off it. Known space is left
+alone. A system someone removes stays removed until that pilot's next login.
+
+Polling, and with it all of this, runs with no tab open for anyone who shares their
+movements on a map (see [polling](../processes.md#character-status-polling)).
+
 ## `character_status`
 
 The latest known status of a character — one row per character (1:1), refreshed by a

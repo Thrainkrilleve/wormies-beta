@@ -11,12 +11,18 @@
 //! settings, or with none chosen the one a session acts as (or the preferred one). A
 //! character a desktop app is mapping is left to it, since it sees the jump first and knows
 //! the signature.
+//!
+//! A jump needs somewhere to start. A pilot who logs in (or is first seen after a restart)
+//! inside a wormhole the map does not have puts that system on the map on its own, beside
+//! home, so the jumps they make from there have an origin to hang off.
 
 use sqlx::PgPool;
 
 use super::error::{MapError, Result};
 use super::ghost::{ResolveGhostSystem, free_position, resolve_ghost_system};
+use super::naming::bookmark::is_wormhole_class;
 use super::naming::{SuggestAlias, suggest_alias};
+use super::solar_system::{AddSystem, add_system};
 use super::tracking::{TrackJump, track_jump};
 use super::{Actor, Role, access::Reader};
 
@@ -223,4 +229,107 @@ async fn alias_for(pool: &PgPool, actor: Actor, target: &Target, to: i64) -> Opt
     .await
     .ok()
     .and_then(|s| s.alias)
+}
+
+/// Put the wormhole system a pilot was found in, on logging in or on the poller's first look
+/// at them, on every map they build that does not have it yet. Unconnected: nobody saw how
+/// they got there. Known space is left alone; a pilot there is one gate route from the
+/// chain, not a new piece of it.
+pub async fn map_found(pool: &PgPool, character_id: i64, solar_system_id: i64) -> Result<()> {
+    let class = sqlx::query_scalar!(
+        "select wormhole_class_id from solar_systems where id = $1",
+        solar_system_id,
+    )
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    if !is_wormhole_class(class) {
+        return Ok(());
+    }
+    let Some(user_id) =
+        sqlx::query_scalar!("select user_id from characters where id = $1", character_id)
+            .fetch_optional(pool)
+            .await?
+            .flatten()
+    else {
+        return Ok(());
+    };
+    let actor = Actor {
+        user_id,
+        character_id,
+    };
+
+    // The tabs this character builds that neither have the system nor keep it off.
+    let tabs = sqlx::query!(
+        r#"select tab.id as "map_id!", mus.map_id as "root_id!"
+           from map_user_settings mus
+           join maps tab on coalesce(tab.parent_id, tab.id) = mus.map_id
+           where mus.user_id = $1 and mus.tracking_allowed
+             and exists (
+                 select 1 from map_user_roles r
+                 where r.map_id = mus.map_id and r.user_id = $1 and r.role <> 'viewer'
+             )
+             and (
+                 $3 = any(mus.tracked_character_ids)
+                 or (cardinality(mus.tracked_character_ids) = 0 and (
+                     exists (select 1 from sessions s
+                             where s.user_id = $1 and s.active_character_id = $3
+                               and s.expires_at > now())
+                     or exists (select 1 from characters c
+                                where c.id = $3 and c.user_id = $1 and c.is_preferred)
+                 ))
+             )
+             and not exists (select 1 from map_solar_systems p
+                             where p.map_id = tab.id and p.solar_system_id = $2)
+             and not exists (select 1 from map_ignored_solar_systems i
+                             where i.map_id = mus.map_id and i.solar_system_id = $2)"#,
+        user_id,
+        solar_system_id,
+        character_id,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for tab in tabs {
+        if crate::pilots::desktop::mapping_on(character_id) == Some(tab.root_id) {
+            continue;
+        }
+        let placed = sqlx::query!(
+            "select position_x, position_y, is_home from map_solar_systems where map_id = $1
+             order by is_home desc, id",
+            tab.map_id,
+        )
+        .fetch_all(pool)
+        .await?;
+        // Beside home, or the oldest system when there is none: near the chain, not on it.
+        let base = placed
+            .first()
+            .map_or((0.0, 0.0), |p| (p.position_x, p.position_y));
+        let spots: Vec<(f64, f64)> = placed
+            .iter()
+            .map(|p| (p.position_x, p.position_y))
+            .collect();
+        let (x, y) = free_position(&spots, base);
+        let added = add_system(
+            pool,
+            actor,
+            AddSystem {
+                map_id: tab.map_id,
+                solar_system_id,
+                x,
+                y,
+                alias: None,
+            },
+        )
+        .await;
+        match added {
+            Ok(_) => {}
+            // Someone placed it in the meantime, or the map refused it: nothing to report.
+            Err(err @ (MapError::Validation(_) | MapError::Conflict(_) | MapError::NotFound)) => {
+                tracing::debug!(map_id = tab.map_id, "found system not mapped: {err}");
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
 }

@@ -444,8 +444,12 @@ async fn a_desktop_app_holds_the_characters_it_watches() {
 
     let (pool, _db) = common::db::fresh().await;
     let w = world(&pool).await;
+    // A character of its own: desktop leases live in the process, and the other tests
+    // that map jumps run beside this one with the owner's character.
+    let pilot = 1009;
+    common::add_character(&pool, w.owner.user_id, pilot, 2001, None).await;
     let name: String = sqlx::query_scalar("select name from characters where id = $1")
-        .bind(w.owner.character_id)
+        .bind(pilot)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -453,7 +457,7 @@ async fn a_desktop_app_holds_the_characters_it_watches() {
     let mut heard = users.subscribe(w.owner.user_id);
     let mine = |list: Vec<characters::CharacterRef>| {
         list.into_iter()
-            .find(|c| c.character_id == w.owner.character_id)
+            .find(|c| c.character_id == pilot)
             .unwrap()
             .desktop_map_id
     };
@@ -473,7 +477,7 @@ async fn a_desktop_app_holds_the_characters_it_watches() {
     );
     assert!(matches!(
         heard.try_recv(),
-        Ok(UserEvent::CharacterStatusChanged { character_id }) if character_id == w.owner.character_id
+        Ok(UserEvent::CharacterStatusChanged { character_id }) if character_id == pilot
     ));
 
     // Renewing it is not news.

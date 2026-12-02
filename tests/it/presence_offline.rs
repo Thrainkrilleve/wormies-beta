@@ -1,7 +1,7 @@
-//! A pilot is on the map only while their user has the app open: once the poller stops
-//! asking about a character (user idle, token refused), it is marked offline and leaves
-//! the map instead of lingering where it last was. Whatever moves a pilot list, its map
-//! hears once per tick.
+//! The poller asks about a character while its user has the app open or shares their
+//! movements on a map they can edit. Once it stops asking (app closed and sharing nowhere,
+//! token refused), the character is marked offline and leaves the map instead of lingering
+//! where it last was. Whatever moves a pilot list, its map hears once per tick.
 
 use crate::common;
 
@@ -54,6 +54,14 @@ async fn flying(pool: &PgPool, map_id: i64, actor: Actor) {
     .expect("insert map_user_settings");
 }
 
+async fn stop_sharing(pool: &PgPool, user_id: i64) {
+    sqlx::query("update map_user_settings set tracking_allowed = false where user_id = $1")
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .expect("update map_user_settings");
+}
+
 async fn last_active(pool: &PgPool, user_id: i64, minutes_ago: i32) {
     sqlx::query(
         "update users set last_active_at = now() - make_interval(mins => $2) where id = $1",
@@ -82,8 +90,48 @@ async fn online(pool: &PgPool, character_id: i64) -> bool {
         .expect("query character_status")
 }
 
+/// Sharing their movements keeps a pilot tracked with every tab closed: the map builds
+/// itself from the poll, so it must keep polling.
 #[tokio::test]
-async fn an_idle_users_pilots_leave_the_map() {
+async fn a_pilot_sharing_a_map_stays_tracked_with_the_app_closed() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let idle = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Member).await;
+    flying(&pool, w.map_id, w.owner).await;
+    flying(&pool, w.map_id, idle).await;
+    last_active(&pool, w.owner.user_id, 1).await;
+    last_active(&pool, idle.user_id, 60).await;
+
+    assert_eq!(
+        mark_unpolled_offline(&pool).await.unwrap(),
+        Vec::<Due>::new()
+    );
+    assert_eq!(on_map(&pool, w.map_id, w.owner).await, vec![1001, 1002]);
+    assert!(online(&pool, 1002).await);
+}
+
+/// A viewer cannot build the map, so sharing there does not keep them polled.
+#[tokio::test]
+async fn sharing_as_a_viewer_does_not_keep_a_pilot_tracked() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let viewer = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Viewer).await;
+    flying(&pool, w.map_id, viewer).await;
+    last_active(&pool, viewer.user_id, 6).await;
+
+    let gone = mark_unpolled_offline(&pool).await.unwrap();
+
+    assert_eq!(
+        gone,
+        vec![Due {
+            character_id: 1002,
+            user_id: viewer.user_id
+        }]
+    );
+}
+
+#[tokio::test]
+async fn an_idle_user_sharing_no_map_goes_offline() {
     let (pool, _db) = common::db::fresh().await;
     let w = world(&pool).await;
     let idle = member_with_role(&pool, w.owner, w.map_id, 1002, 2002, Role::Member).await;
@@ -91,7 +139,7 @@ async fn an_idle_users_pilots_leave_the_map() {
     flying(&pool, w.map_id, idle).await;
     last_active(&pool, w.owner.user_id, 1).await;
     last_active(&pool, idle.user_id, 6).await;
-    assert_eq!(on_map(&pool, w.map_id, w.owner).await, vec![1001, 1002]);
+    stop_sharing(&pool, idle.user_id).await;
 
     let gone = mark_unpolled_offline(&pool).await.unwrap();
 
@@ -102,7 +150,6 @@ async fn an_idle_users_pilots_leave_the_map() {
             user_id: idle.user_id
         }]
     );
-    assert_eq!(on_map(&pool, w.map_id, w.owner).await, vec![1001]);
     assert!(!online(&pool, 1002).await);
     // Said once: the next sweep has nothing left to flip.
     assert_eq!(
@@ -116,6 +163,7 @@ async fn a_user_never_seen_active_is_not_online() {
     let (pool, _db) = common::db::fresh().await;
     let w = world(&pool).await;
     flying(&pool, w.map_id, w.owner).await;
+    stop_sharing(&pool, w.owner.user_id).await;
 
     assert_eq!(mark_unpolled_offline(&pool).await.unwrap().len(), 1);
     assert!(!online(&pool, w.owner.character_id).await);

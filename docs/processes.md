@@ -68,13 +68,17 @@ ESI's cache, then our next run.
 ## Character status polling
 
 Keeps [`character_status`](./database/tracking.md#character_status) live for characters
-whose user is actively using the app — without burning ESI calls on idle users or
-offline characters. A **two-tier** poll, gated by app activity.
+whose user is using the app or shares their movements on a map, without burning ESI calls
+on everyone else or on offline characters. A **two-tier** poll.
 
-**Eligibility — active users only.** We poll only the characters of a user who has
-interacted with the app **within the last 5 minutes**, measured by
-[`users.last_active_at`](./database/authentication.md#users). When a user goes idle
-past that window, *all* polling for their characters stops.
+**Eligibility — the `polled_characters` view.** A character with a token EVE has not
+refused is polled when its user has interacted with the app **within the last 5 minutes**
+([`users.last_active_at`](./database/authentication.md#users)), **or** shares their
+movements (`tracking_allowed`) on a map where they are a member or better. The second
+keeps tracking going with every tab closed, so the map builds itself from the poll (see
+[jumps from the poll](./database/tracking.md#jumps-go-on-the-map-from-the-poll)). This
+is a departure from the Laravel build, which polled only while a tab was open. A user
+who is idle and shares nowhere has *all* polling for their characters stop.
 
 **Tier 1 — online state, every 60 s.** For each eligible character, call
 [`GET …/online`](./esi/character-online.md) (`esi-location.read_online.v1`) and update
@@ -91,16 +95,18 @@ structure that has no fresh name is named with their own token, if it carries th
 
 - A character seen **offline** in Tier 1 drops out of Tier 2 until it is online again.
 - A character that comes **online** in Tier 1 enters Tier 2 on the next 5 s tick.
-- A user that goes **idle** (>5 min) removes all their characters from both tiers.
+- A user that goes **idle** (>5 min) and shares their movements on no map removes all
+  their characters from both tiers.
 - Every Tier 1 tick first marks **offline** each character still flagged online that is
-  no longer polled (user idle, or token refused), and tells its maps. A pilot is on a map
-  only while their user has the app open, as in legacy.
+  no longer polled (user idle and sharing nowhere, or token refused), and tells its maps.
+- The first location read after a character comes online, or after the process starts,
+  is a **first sighting**: the wormhole it is in goes on the maps it builds, if missing.
 
 **Invariants & expected behaviour**
 
-- A character is in Tier 2 **iff** it is online *and* its user is active (<5 min).
+- A character is in Tier 2 **iff** it is online *and* in `polled_characters`.
 - An offline character is never polled for location/ship.
-- An idle user's characters are not polled at all (neither tier).
+- An idle user who shares nowhere has no characters polled at all (neither tier).
 - Each poll needs the matching scope (online / location / ship); a missing scope skips
   that field, which stays `null` (see [scopes](./database/authentication.md#esi_scopes)).
 - Cadences track ESI's cache windows — honour each response's cache-expiry / `ETag`
