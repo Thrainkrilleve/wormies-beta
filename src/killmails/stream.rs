@@ -181,7 +181,8 @@ impl Default for Timing {
     fn default() -> Self {
         Timing {
             // zKillboard asks for 6 seconds: a kill arrives every 5.5 on average, so
-            // polling faster gains nothing.
+            // polling faster gains nothing. What is polled while idle is the head, not the
+            // next kill, so waiting costs no 404s.
             idle: Duration::from_secs(6),
             // R2Z2 allows 15 requests a second per address and bans it for an hour past
             // that. Other apps on the same address (a killfeed, say) catch up after an
@@ -239,13 +240,23 @@ pub async fn listen(
                 }
             },
         };
-        if head.due(timing.head_check)
+        let next = last + 1;
+        // Caught up, the next kill does not exist yet, and asking for it is a 404. R2Z2
+        // blocks an address for "excessive 404 responses", so at the head the head is what
+        // gets asked (a 200 every time), and the kill only once the head has counted it.
+        let at_head = head.seq.is_none_or(|seq| next > seq);
+        if (at_head || head.due(timing.head_check))
             && let Err(err) = head.check(&http, &base, last).await
         {
             retry_later(&streak, &mut backoff, &err, timing).await;
             continue;
         }
-        let next = last + 1;
+        if head.seq.is_some_and(|seq| next > seq) {
+            streak.record_success();
+            backoff.reset();
+            tokio::time::sleep(timing.idle).await;
+            continue;
+        }
         match ingest(&pool, &http, &base, alerts.as_ref(), next).await {
             Ok(true) => {
                 streak.record_success();
