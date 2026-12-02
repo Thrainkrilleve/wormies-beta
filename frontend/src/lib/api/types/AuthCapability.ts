@@ -5,4 +5,9 @@ export type AuthCapability = { provider: AuthProviderKind,
 /**
  * What the settings pages call the provider.
  */
-label: string, };
+label: string, 
+/**
+ * Whether "Sign in with EVE Online" is offered beside Alliance Auth
+ * (`ALLIANCEAUTH_ONLY=false`). Always `false` when EVE SSO is the provider itself.
+ */
+eve_sso: boolean, };

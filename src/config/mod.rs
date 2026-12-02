@@ -162,7 +162,14 @@ impl Config {
         // Load `.env` if present; real environment variables take precedence.
         dotenvy::dotenv().ok();
 
-        let allianceauth = AllianceAuthConfig::from_env()?;
+        let mut allianceauth = AllianceAuthConfig::from_env()?;
+        // The Laravel build's switch: `ALLIANCEAUTH_ONLY=false` also offers EVE SSO, for
+        // pilots who have no Alliance Auth account. It needs EVE's application as well.
+        if let Some(config) = allianceauth.as_mut() {
+            config.eve_sso = !allianceauth_only()
+                && nonempty("EVE_CLIENT_ID").is_some()
+                && nonempty("EVE_CLIENT_SECRET").is_some();
+        }
         // EVE's application is what SSO mode signs in with. Alliance Auth mode borrows
         // ESI access tokens from Alliance Auth, so those three variables are optional
         // there and ignored when they are blank.
@@ -351,6 +358,16 @@ pub fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError
 }
 
 /// The value of `key`, or `None` when it is unset or blank.
+/// `ALLIANCEAUTH_ONLY`, read the way the Laravel build read it. Unset is `true`.
+fn allianceauth_only() -> bool {
+    nonempty("ALLIANCEAUTH_ONLY").is_none_or(|value| {
+        !matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "false" | "0" | "no" | "off"
+        )
+    })
+}
+
 fn nonempty(key: &str) -> Option<String> {
     let value = std::env::var(key).ok()?;
     let value = value.trim();

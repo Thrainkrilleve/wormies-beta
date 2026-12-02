@@ -23,7 +23,7 @@ Audit of the live Laravel app and Alliance Auth plugin (`Thrainkrilleve/wormies`
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| EVE SSO login, add character, preferred character | Present | |
+| EVE SSO login, add character, preferred character | Present | Beside Alliance Auth with `ALLIANCEAUTH_ONLY=false`, at `/eve`, as on live. |
 | Alliance Auth OIDC login | Present | Live plugin also issues claims and a character-token broker. The beta consumes that broker. |
 | ESI token refresh without storing AA refresh tokens | Present | |
 | Personal access tokens | Present | |

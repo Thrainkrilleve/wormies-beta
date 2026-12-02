@@ -232,6 +232,18 @@ pub async fn set_enabled(pool: &PgPool, map_id: i64, switch: MemberAccess) -> Re
     Ok(())
 }
 
+/// The maps a Discord link grants access to, by name.
+pub async fn enabled_maps(pool: &PgPool) -> Result<Vec<(i64, String)>, String> {
+    sqlx::query_as(
+        "select id, name from maps
+         where discord_member_access and parent_id is null
+         order by name, id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|err| err.to_string())
+}
+
 pub async fn is_enabled(pool: &PgPool, map_id: i64) -> Result<bool, String> {
     sqlx::query_scalar("select discord_member_access from maps where id = map_root($1)")
         .bind(map_id)

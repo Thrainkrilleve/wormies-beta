@@ -22,6 +22,8 @@
 	const signInHref = $derived(
 		returnTo ? `/auth/login?return_to=${encodeURIComponent(returnTo)}` : '/auth/login',
 	);
+	// EVE SSO beside Alliance Auth, for pilots without an Alliance Auth account.
+	const eveHref = $derived(returnTo ? `/eve?return_to=${encodeURIComponent(returnTo)}` : '/eve');
 
 	// What EVE's consent screen will list, in the words of what each is for.
 	const scopes = [
@@ -64,7 +66,11 @@
 					</h1>
 					<p class="mx-auto mt-3 max-w-xs text-sm text-pretty text-muted-foreground">
 						{#if data.allianceAuth}
-							{signedOut ? 'You are signed out.' : 'Through Alliance Auth.'}
+							{signedOut
+								? 'You are signed out.'
+								: data.eveSso
+									? 'Through Alliance Auth, or with your EVE character.'
+									: 'Through Alliance Auth.'}
 						{:else}
 							With your EVE character, through EVE's own sign-in. No password here, and nothing to
 							install.
@@ -93,7 +99,19 @@
 						{data.allianceAuth ? 'Sign in with Alliance Auth' : 'Log in with EVE Online'}
 					</a>
 
-					{#if !data.allianceAuth}
+					{#if data.eveSso}
+						<a
+							href={eveHref}
+							data-sveltekit-reload
+							class="mt-3 flex h-12 w-full items-center justify-center gap-3 border border-border px-5 text-sm font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+							data-testid="login-eve"
+						>
+							<span aria-hidden="true"><Logo class="size-4" /></span>
+							Sign in with EVE Online
+						</a>
+					{/if}
+
+					{#if !data.allianceAuth || data.eveSso}
 						<details class="group mt-5 text-left" data-testid="login-scopes">
 							<summary
 								class="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 text-center text-xs text-muted-foreground transition-colors select-none hover:text-foreground [&::-webkit-details-marker]:hidden"

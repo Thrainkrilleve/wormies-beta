@@ -3,6 +3,7 @@
 import type { AddConnection } from './types/AddConnection';
 import type { AliasSuggestion } from './types/AliasSuggestion';
 import type { BookmarkName } from './types/BookmarkName';
+import type { DiscordLinkResult } from './types/DiscordLinkResult';
 import type { NamingPreview } from './types/NamingPreview';
 import type { EndBookmark } from './types/EndBookmark';
 import type { NameBookmark } from './types/NameBookmark';
@@ -207,7 +208,7 @@ export function createApi(
 		myDiscord: (signal?: AbortSignal) => get<DiscordAccount | null>('/api/me/discord', signal),
 		unlinkDiscord: () => post<null>('/api/me/discord/unlink', {}),
 		confirmDiscordAccess: (code: string) =>
-			post<{ grants: number }>('/api/discord-access/confirm', { code }),
+			post<DiscordLinkResult>('/api/discord-access/confirm', { code }),
 		discordMemberAccess: (mapId: number, signal?: AbortSignal) =>
 			get<{ enabled: boolean }>(`/api/maps/${mapId}/discord-access`, signal),
 		setDiscordMemberAccess: (mapId: number, enabled: boolean) =>

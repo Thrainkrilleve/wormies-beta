@@ -71,6 +71,11 @@ pub struct AllianceAuthConfig {
     pub map_creator_group: Option<String>,
     /// How often group and state membership is read again. At least a minute.
     pub membership_refresh: Duration,
+    /// Whether "Sign in with EVE Online" is offered beside Alliance Auth, as on the
+    /// Laravel build with `ALLIANCEAUTH_ONLY=false`. Pilots outside Alliance Auth sign in
+    /// with EVE SSO, and their ESI tokens are kept here instead of borrowed from Alliance
+    /// Auth. Set from `ALLIANCEAUTH_ONLY` and the `EVE_*` credentials.
+    pub eve_sso: bool,
 }
 
 impl std::fmt::Debug for AllianceAuthConfig {
@@ -90,6 +95,7 @@ impl std::fmt::Debug for AllianceAuthConfig {
             .field("allowed_states", &self.allowed_states)
             .field("map_creator_group", &self.map_creator_group)
             .field("membership_refresh", &self.membership_refresh)
+            .field("eve_sso", &self.eve_sso)
             .finish()
     }
 }
@@ -170,6 +176,7 @@ impl AllianceAuthConfig {
                 (!name.is_empty()).then_some(name)
             }),
             membership_refresh: refresh_interval(env.membership_refresh_secs.as_deref())?,
+            eve_sso: false,
         }))
     }
 
