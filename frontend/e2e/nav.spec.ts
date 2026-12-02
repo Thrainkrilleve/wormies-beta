@@ -43,3 +43,14 @@ test('the pilot readout is gone from the bar, and the server status is not', asy
 
 	await api.delete(`/api/maps/${mapId}`);
 });
+
+// The release shows at the foot of the account menu: the one the API reports, which is also
+// what an open page compares against after a deploy.
+test('the account menu says which version is running', async ({ page, api }) => {
+	const { version } = (await (await api.get('/api/instance')).json()) as { version: string };
+	expect(version).toMatch(/^\d+\.\d+\.\d+/);
+
+	await gotoApp(page, '/maps');
+	await page.getByLabel('Account').click();
+	await expect(page.getByTestId('app-version')).toHaveText(`Version ${version}`);
+});

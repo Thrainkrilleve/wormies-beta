@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Open tabs pick up a new release by themselves. After a deploy, when the sockets reconnect, the page sees the new build (SvelteKit's `version.json`, also polled every five minutes, or the API's new `version` in `GET /api/instance`), shows "A new version is available" and reloads ten seconds later, waiting while a dialog is open, a text field has the focus or a write is in flight. It reloads itself at most once in ten minutes and otherwise asks. A lazily loaded piece of the old build that is gone from the server reloads the page instead of breaking it, and moving to another page loads it fresh. ([#22](https://github.com/Thrainkrilleve/wormies-beta/pull/22))
+- The account menu ends with the version the site is running, the same one an open tab compares against after a deploy. ([#22](https://github.com/Thrainkrilleve/wormies-beta/pull/22))
 
 ## [0.1.7] - 2026-12-02
 

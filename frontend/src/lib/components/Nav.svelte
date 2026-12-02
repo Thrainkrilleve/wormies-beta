@@ -29,7 +29,14 @@
 		me,
 		maps = [],
 		status = null,
-	}: { me: CharacterSummary | null; maps?: MapEntry[]; status?: ServerState | null } = $props();
+		version = null,
+	}: {
+		me: CharacterSummary | null;
+		maps?: MapEntry[];
+		status?: ServerState | null;
+		/** The release the page loaded with, the same one `UpdateWatcher` compares against. */
+		version?: string | null;
+	} = $props();
 
 	// The shortcuts start from the list the layout already loads; after that the cache owns
 	// it, so a pin toggled on /maps shows up here without a navigation.
@@ -280,6 +287,14 @@
 								{/snippet}
 							</DropdownMenu.Item>
 						</DropdownMenu.Group>
+
+						<!-- Which release this page is, for "is the fix out yet?". -->
+						{#if version}
+							<DropdownMenu.Separator />
+							<DropdownMenu.Label class="font-mono tabular-nums" data-testid="app-version">
+								Version {version}
+							</DropdownMenu.Label>
+						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{:else}

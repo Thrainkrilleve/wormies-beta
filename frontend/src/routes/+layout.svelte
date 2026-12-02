@@ -59,7 +59,7 @@
 		<Toaster position="top-center" closeButton />
 		<ConfirmDialog />
 		<UpdateWatcher version={data.version} />
-		<Nav me={data.me} maps={data.maps} status={data.status} />
+		<Nav me={data.me} maps={data.maps} status={data.status} version={data.version} />
 		<AnnouncementBanner announcement={data.announcement} />
 		<main class={flush ? '' : 'p-6'}>
 			{@render children()}
