@@ -43,13 +43,11 @@ pub async fn login(
     Query(query): Query<LoginQuery>,
 ) -> Response {
     if let crate::app::AuthMode::AllianceAuth(client) = &state.auth {
-        // Adding a character or permissions stays with whichever provider the account
-        // came from, as on the Laravel build: an account that signed in with EVE SSO has
-        // no Alliance Auth identity to send it to.
-        let eve_account = client.config.eve_sso
-            && (query.link || query.scopes.is_some())
-            && signed_in_without_alliance_auth(&state, &jar).await;
-        if !eve_account {
+        // With EVE SSO beside Alliance Auth, adding a character or permissions goes to
+        // EVE for every account, so a pilot can add an alt Alliance Auth does not hold.
+        // `/auth/allianceauth?link=true` still syncs the characters Alliance Auth holds.
+        let with_eve = client.config.eve_sso && (query.link || query.scopes.is_some());
+        if !with_eve {
             return crate::allianceauth::start_login(&state, client, jar, &query).await;
         }
     }
@@ -70,23 +68,6 @@ pub async fn eve_login(
         return StatusCode::NOT_FOUND.into_response();
     }
     start_eve(&state, jar, query).await
-}
-
-/// Whether the browser's session belongs to an account with no Alliance Auth identity.
-async fn signed_in_without_alliance_auth(state: &AppState, jar: &CookieJar) -> bool {
-    let Some(cookie) = jar.get(session::SESSION_COOKIE) else {
-        return false;
-    };
-    let Ok(Some(actor)) = session::actor_for_session(&state.db, cookie.value()).await else {
-        return false;
-    };
-    sqlx::query_scalar::<_, bool>("select aa_user_id is null from users where id = $1")
-        .bind(actor.user_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(false)
 }
 
 async fn start_eve(state: &AppState, jar: CookieJar, query: LoginQuery) -> Response {

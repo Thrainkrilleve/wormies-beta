@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM esi_tokens WHERE character_id = $1\n               AND (refresh_token IS NULL OR rejected_at IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7630b90ce1e07cade826c861039d503db23927ae7023dba976155eee887088a9"
+}

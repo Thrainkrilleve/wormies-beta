@@ -5,6 +5,7 @@ import type { MapConnection } from '$lib/api/types/MapConnection';
 import type { MapSystemView } from '$lib/api/types/MapSystemView';
 import type { Signature } from '$lib/api/types/Signature';
 import type { SignatureCatalog } from '$lib/api/types/SignatureCatalog';
+import type { MappedSystem } from '$lib/map/system';
 import { JumpTracker, type TrackerHost } from './tracking.svelte';
 
 const GRID = { cell_size: 20, world_width: 4000, world_height: 2000, viewport_height: 1400 };
@@ -111,15 +112,12 @@ function settle() {
 }
 
 describe('JumpTracker', () => {
-	it('maps an unscanned hole without asking', async () => {
-		const { host, trackJump, setPilots } = fakeHost();
+	it('leaves an unscanned hole to the server, which maps every jump', async () => {
+		const { host, trackJump, resolveGhost, setPilots } = fakeHost();
 		const tracker = new JumpTracker(host);
 		await fly(tracker, setPilots, 100, 200);
-		expect(trackJump).toHaveBeenCalledOnce();
-		expect(trackJump.mock.calls[0][0]).toMatchObject({
-			from_map_solar_system_id: 1,
-			to_solar_system_id: 200,
-		});
+		expect(trackJump).not.toHaveBeenCalled();
+		expect(resolveGhost).not.toHaveBeenCalled();
 		expect(tracker.prompt).toBeNull();
 	});
 
@@ -150,24 +148,21 @@ describe('JumpTracker', () => {
 		expect(tracker.prompt).toBeNull();
 	});
 
-	it('still records a jump into an ignored system somebody placed by hand', async () => {
-		const { host, trackJump, setPilots } = fakeHost({
+	it('still asks about a jump into an ignored system somebody placed by hand', async () => {
+		const { host, setPilots } = fakeHost({
 			systems: () => [system(1, 100), system(2, 200)],
+			connections: () => [conn(10, 1, 2)],
+			sigs: () => [scanned],
 			ignored: () => new Set([200]),
-			settings: () => ({
-				tracking_allowed: true,
-				prompt_for_signature: false,
-				suggest_alias: false,
-				tracked_character_ids: [],
-			}),
 		});
 		const tracker = new JumpTracker(host);
 		await fly(tracker, setPilots, 100, 200);
-		expect(trackJump).toHaveBeenCalledOnce();
+		expect(tracker.prompt).toMatchObject({ targetSolarSystemId: 200 });
 	});
 
-	it('maps every tracked pilot, and only them', async () => {
-		const { host, trackJump, setPilots } = fakeHost({
+	it('asks about every tracked pilot, and only them', async () => {
+		const { host, setPilots } = fakeHost({
+			sigs: () => [scanned],
 			settings: () => ({
 				tracking_allowed: true,
 				prompt_for_signature: true,
@@ -187,8 +182,13 @@ describe('JumpTracker', () => {
 		at(200, 300, 400);
 		tracker.observe();
 		await settle();
-		expect(trackJump).toHaveBeenCalledTimes(2);
-		expect(trackJump.mock.calls.map((c) => c[0].to_solar_system_id).sort()).toEqual([200, 300]);
+		const asked: number[] = [];
+		while (tracker.prompt) {
+			asked.push(tracker.prompt.targetSolarSystemId);
+			tracker.dismiss();
+			await settle();
+		}
+		expect(asked.sort()).toEqual([200, 300]);
 	});
 
 	it('asks about one jump at a time, and the next once the first is answered', async () => {
@@ -305,59 +305,44 @@ describe('JumpTracker', () => {
 		expect(trackJump).not.toHaveBeenCalled();
 	});
 
-	it('resolves the lone ghost instead of mapping the system twice', async () => {
+	it('leaves the lone ghost to the server', async () => {
 		const { host, trackJump, resolveGhost, setPilots } = fakeHost({
 			systems: () => [system(1, 100), ghost(2)],
 			connections: () => [conn(10, 1, 2)],
 		});
 		const tracker = new JumpTracker(host);
 		await fly(tracker, setPilots, 100, 200);
-		expect(resolveGhost).toHaveBeenCalledOnce();
-		expect(resolveGhost.mock.calls[0][0]).toMatchObject({
-			map_solar_system_id: 2,
-			solar_system_id: 200,
-		});
+		expect(resolveGhost).not.toHaveBeenCalled();
 		expect(trackJump).not.toHaveBeenCalled();
 	});
 
-	it('names the lone ghost it resolves', async () => {
-		const { host, resolveGhost, setPilots } = fakeHost({
-			systems: () => [system(1, 100), ghost(2)],
-			connections: () => [conn(10, 1, 2)],
-			settings: () => ({
-				tracking_allowed: true,
-				prompt_for_signature: true,
-				suggest_alias: true,
-				tracked_character_ids: [],
-			}),
-			suggestAlias: () => Promise.resolve('1'),
+	it('links the answer to the connection the server drew, not the hole it was drawn as', async () => {
+		const asGhost = { ...scanned, connection_id: 11 } as Signature;
+		const { host, trackJump, resolveGhost } = fakeHost({
+			systems: () => [system(1, 100), system(2, 200), ghost(3)],
+			connections: () => [conn(10, 1, 2), conn(11, 1, 3)],
+			sigs: () => [asGhost],
 		});
 		const tracker = new JumpTracker(host);
-		await fly(tracker, setPilots, 100, 200);
-		expect(resolveGhost.mock.calls[0][0]).toMatchObject({ map_solar_system_id: 2, alias: '1' });
-	});
-
-	it('keeps the name a lone ghost was given before it was flown', async () => {
-		const suggestAlias = vi.fn(() => Promise.resolve('1'));
-		const { host, resolveGhost, setPilots } = fakeHost({
-			systems: () => [system(1, 100), { ...ghost(2), alias: 'B' } as MapSystemView],
-			connections: () => [conn(10, 1, 2)],
-			settings: () => ({
-				tracking_allowed: true,
-				prompt_for_signature: true,
-				suggest_alias: true,
-				tracked_character_ids: [],
-			}),
-			suggestAlias,
+		tracker.submit({
+			origin: system(1, 100) as MappedSystem,
+			targetSolarSystemId: 200,
+			signaturePk: 5,
+			alias: 'A1',
+			at: { x: 0, y: 0 },
 		});
-		const tracker = new JumpTracker(host);
-		await fly(tracker, setPilots, 100, 200);
-		expect(suggestAlias).not.toHaveBeenCalled();
-		expect(resolveGhost.mock.calls[0][0].alias).toBeUndefined();
+		expect(resolveGhost).not.toHaveBeenCalled();
+		expect(trackJump).toHaveBeenCalledOnce();
+		expect(trackJump.mock.calls[0][0]).toMatchObject({
+			from_map_solar_system_id: 1,
+			to_solar_system_id: 200,
+			signature_pk: 5,
+			alias: 'A1',
+		});
 	});
 
 	it('leaves a pilot the desktop app is watching to it', async () => {
-		const { host, trackJump, resolveGhost, setPilots } = fakeHost();
+		const { host, setPilots } = fakeHost({ sigs: () => [scanned] });
 		const tracker = new JumpTracker(host);
 		const pilot = (system: number, desktop: number | null) =>
 			({
@@ -372,16 +357,15 @@ describe('JumpTracker', () => {
 		setPilots([pilot(200, 1)]);
 		tracker.observe();
 		await settle();
-		expect(trackJump).not.toHaveBeenCalled();
-		expect(resolveGhost).not.toHaveBeenCalled();
+		expect(tracker.prompt).toBeNull();
 
-		// On another map, it is this one's to map.
+		// On another map, it is this one's to ask about.
 		setPilots([pilot(100, 2)]);
 		tracker.observe();
 		setPilots([pilot(300, 2)]);
 		tracker.observe();
 		await settle();
-		expect(trackJump).toHaveBeenCalledOnce();
+		expect(tracker.prompt).toMatchObject({ targetSolarSystemId: 300 });
 	});
 
 	it('records nothing for an already-mapped, already-explained connection', async () => {

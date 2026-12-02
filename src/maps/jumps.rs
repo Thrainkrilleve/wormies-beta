@@ -424,7 +424,7 @@ const CLAIM_WINDOW_SECONDS: i32 = 120;
 const UNCLAIMED_LIFETIME_MINUTES: i32 = 10;
 
 /// Whether a move between two systems can have gone through a wormhole at all.
-async fn could_be_a_hole(pool: &PgPool, from: i64, to: i64) -> Result<bool> {
+pub(crate) async fn could_be_a_hole(pool: &PgPool, from: i64, to: i64) -> Result<bool> {
     // Gate travel is never a wormhole jump.
     let is_gate = sqlx::query_scalar!(
         "select exists(

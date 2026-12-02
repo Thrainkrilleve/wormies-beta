@@ -27,6 +27,8 @@
 
 	const instanceQuery = createQuery(() => q.instance());
 	const allianceAuth = $derived(instanceQuery.data?.auth.provider === 'allianceauth');
+	// EVE SSO beside Alliance Auth: add any character with EVE, or sync Alliance Auth's.
+	const eveSso = $derived(!allianceAuth || instanceQuery.data?.auth.eve_sso === true);
 	const charactersQuery = createQuery(() => q.myCharacters());
 	const scopesQuery = createQuery(() => q.myScopes());
 	const characters = $derived(charactersQuery.data ?? []);
@@ -35,7 +37,7 @@
 	const error = $derived(loadError ? errorMessage(loadError) : null);
 	// Adding a character the instance does not let in comes back here, without it.
 	const refused = $derived(page.url.searchParams.get('refused') === '1');
-	const syncUrl = `/auth/login?link=true&return_to=${encodeURIComponent('/settings/characters')}`;
+	const syncUrl = `/auth/allianceauth?link=true&return_to=${encodeURIComponent('/settings/characters')}`;
 
 	const act = apiAction(() => [key.me]);
 	const identity = createIdentityActions();
@@ -81,15 +83,24 @@
 						The starred one is who you start as when you sign in on a new device.
 					</Card.Description>
 				</div>
-				<Button
-					variant="outline"
-					size="sm"
-					href={allianceAuth ? syncUrl : '/auth/login?link=true'}
-					data-testid="add-character"
-				>
-					<PlusIcon data-icon="inline-start" />
-					{allianceAuth ? 'Sync from Alliance Auth' : 'Add character'}
-				</Button>
+				<div class="flex flex-wrap gap-2">
+					{#if allianceAuth}
+						<Button variant="outline" size="sm" href={syncUrl} data-testid="sync-alliance-auth">
+							Sync from Alliance Auth
+						</Button>
+					{/if}
+					{#if eveSso}
+						<Button
+							variant="outline"
+							size="sm"
+							href="/auth/login?link=true"
+							data-testid="add-character"
+						>
+							<PlusIcon data-icon="inline-start" />
+							Add character
+						</Button>
+					{/if}
+				</div>
 			</div>
 		</Card.Header>
 		<Card.Content class="flex flex-col divide-y divide-border/40">

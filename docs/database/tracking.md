@@ -5,6 +5,19 @@ and what ship they're in. This is the data behind the **viewer-vs-member** line:
 [members and above](./access.md#roles--capabilities) see it on the map; viewers do
 not. Part of the [database spec](./README.md) — see it for conventions and goals.
 
+## Jumps go on the map from the poll
+
+When the poller sees a tracked pilot change system it also builds the chain, whether or
+not anyone has the map open (`src/maps/autotrack.rs`). On every map where the user
+shares their movements (`tracking_allowed`), may edit, and the pilot is one that builds
+the map (`tracked_character_ids`, or with none chosen the character a session acts as or
+the preferred one), a jump out of a placed system that a stargate does not explain, and
+that is not into abyssal space or a system the map ignores, is mapped: the lone unflown
+hole out of that system is resolved to where it went, or the system is placed beside the
+origin and connected. The connection starts with no signature, because nobody was asked;
+an open map still asks which signature it was, and the answer links it to that connection
+and names the system. A pilot a desktop app is mapping is left to it.
+
 ## `character_status`
 
 The latest known status of a character — one row per character (1:1), refreshed by a

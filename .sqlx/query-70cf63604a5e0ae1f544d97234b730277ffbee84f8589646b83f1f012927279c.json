@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select alias from map_solar_systems where map_id = $1 and solar_system_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "alias",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "70cf63604a5e0ae1f544d97234b730277ffbee84f8589646b83f1f012927279c"
+}
