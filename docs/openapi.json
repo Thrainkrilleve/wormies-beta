@@ -8563,7 +8563,8 @@
         "description": "What this deployment can actually do, so the interface can say what is switched off\nrather than offering something that will quietly never arrive. Self-hosters configure\nDiscord separately from the rest, and most of them do not configure it at all.",
         "required": [
           "discord",
-          "auth"
+          "auth",
+          "version"
         ],
         "properties": {
           "announcement": {
@@ -8583,6 +8584,10 @@
           },
           "discord": {
             "$ref": "#/components/schemas/DiscordCapability"
+          },
+          "version": {
+            "type": "string",
+            "description": "The release this server runs, as in `Cargo.toml` (`0.1.5`). An open page keeps the\none it loaded with and asks again after its sockets reconnect: a different answer\nmeans a deploy happened underneath it, and it reloads."
           }
         }
       },

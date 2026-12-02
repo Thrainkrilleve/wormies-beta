@@ -162,6 +162,11 @@ serving, dumps the database (see [Backups](#backups)), restarts, waits for the n
 containers to report healthy, and takes CCP's static data when a newer build is out.
 Migrations run on boot, so there is no separate step for those either.
 
+Pages left open across an update catch up on their own: when their sockets reconnect to
+the new containers they notice the new release, say so, and reload once nothing is being
+edited. Nobody has to be told to refresh. [The realtime API](./realtime-api.md#after-a-deploy)
+has the details.
+
 It also brings `.env` up to date with the version it is running: an install set up by wsctl
 0.5 is moved to the choices described in [From wsctl 0.5](#from-wsctl-05), and
 `COMPOSE_FILE` is written again each time, so a `compose.override.yml` added since is

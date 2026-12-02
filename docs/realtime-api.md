@@ -84,3 +84,24 @@ map.
 3. On `lagged`, on reconnect, and on `history_changed`, refetch the map itself.
 
 The frames say nothing a client could not learn by polling; they only say when.
+
+## After a deploy
+
+A deploy restarts the server, so every socket closes (`1001`, or just drops) and comes back
+on the new process. That reconnect is the moment to ask whether the server is still the
+release the client was built against: `GET /api/instance` answers with `version`, the
+release in `Cargo.toml` (`0.1.5`). Anyone may ask; it needs no session.
+
+The web app does this itself. It remembers the `version` it loaded with and, whenever
+either socket reconnects, asks `/api/instance` again and SvelteKit's
+`/_app/version.json` (a new one for every web build, also polled every five minutes and
+when a tab comes back into view after a minute or more). When either has moved, it shows
+"A new version is available" and reloads the page after ten seconds, or straight away in a
+background tab, but never while a dialog is open, the focus is in a text field, or a
+write is still on its way to the server; it waits for those to finish. A click on
+**Reload now** skips the wait. A tab reloads itself at most once in ten minutes: if it is
+still not current after that (a server flipping between two builds, say), the toast stays
+and asks for the click instead. Moving to another page after a new build was noticed
+loads that page from the server rather than with the old code, and a piece of the old
+build that is no longer on the server (a lazily loaded chunk) reloads the page at once,
+since what failed would keep failing.

@@ -36,5 +36,7 @@ export const load: LayoutServerLoad = async (event) => {
 		deployment?.announcement ?? null,
 		event.cookies.get(DISMISSED_COOKIE),
 	);
-	return { me, maps, status, announcement, offline, preferences };
+	// The release the page loads with, which it compares against after a deploy.
+	const version = deployment?.version ?? null;
+	return { me, maps, status, announcement, offline, preferences, version };
 };

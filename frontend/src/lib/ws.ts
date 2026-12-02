@@ -30,6 +30,22 @@ export function parseFrame(raw: string): unknown | null {
 	}
 }
 
+const reconnectListeners = new Set<() => void>();
+
+/**
+ * Hear about every socket that comes back after dropping, whichever it is. A deploy
+ * restarts the server and drops them all, so this is the moment to ask whether the page is
+ * still the current build. Returns the unsubscribe.
+ */
+export function onAnyReconnect(listener: () => void): () => void {
+	reconnectListeners.add(listener);
+	return () => reconnectListeners.delete(listener);
+}
+
+function reconnected() {
+	for (const listener of reconnectListeners) listener();
+}
+
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 15_000;
 
@@ -63,6 +79,7 @@ export function openMapSocket(
 			if (reconnecting) {
 				reconnecting = false;
 				onEvent(null);
+				reconnected();
 			}
 		};
 		ws.onmessage = (frame) => {
@@ -130,6 +147,7 @@ export function openUserSocket(
 			if (reconnecting) {
 				reconnecting = false;
 				onReconnect?.();
+				reconnected();
 			}
 		};
 		ws.onmessage = (frame) => {
