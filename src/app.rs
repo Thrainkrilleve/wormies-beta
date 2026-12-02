@@ -116,6 +116,10 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/login", get(crate::auth::login))
         .route("/auth/callback", get(crate::auth::callback))
         .route("/auth/allianceauth/login", get(crate::allianceauth::begin))
+        // The Alliance Auth plugin's sidebar link still opens the address the Laravel
+        // build used, with `?add_to_account=1`. Every sign-in here makes the round trip
+        // anyway, so it is the same as the login above.
+        .route("/auth/allianceauth", get(crate::allianceauth::begin))
         .route(
             "/auth/allianceauth/callback",
             get(crate::allianceauth::callback),

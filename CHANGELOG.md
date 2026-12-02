@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The Alliance Auth sidebar link (`/auth/allianceauth?add_to_account=1`, the address the plugin has always opened) signs in instead of showing a 404. ([#16](https://github.com/Thrainkrilleve/wormies-beta/pull/16))
+
 ## [0.1.2] - 2026-12-02
 
 ### Added

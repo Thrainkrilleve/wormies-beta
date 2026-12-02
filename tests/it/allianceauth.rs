@@ -3,11 +3,18 @@
 //! Provider selection, claim mapping and the token broker are unit-tested next to that
 //! code. What needs a database is the role a user actually gets.
 
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use tower::ServiceExt;
+
 use crate::common;
 
 use common::{add_character, new_user, world};
 use wormholesystems::allianceauth;
 use wormholesystems::allowlist::{AffiliationAllowlist, CreatorRule};
+use wormholesystems::app::AuthMode;
 use wormholesystems::config::{AllianceAuthConfig, AllianceAuthEnv};
 use wormholesystems::maps::access::{self, SetAccess, effective_role, named_subject_id};
 use wormholesystems::maps::map::may_create_map;
@@ -211,4 +218,40 @@ async fn an_esi_refresh_token_in_the_claims_is_not_stored() {
         .await
         .unwrap();
     assert_eq!(aa_user, "77");
+}
+
+/// The Alliance Auth plugin's sidebar link opens `/auth/allianceauth?add_to_account=1`,
+/// the Laravel build's address. It has to start the same sign-in as `/auth/login`.
+#[tokio::test]
+async fn the_plugins_sidebar_link_starts_the_sign_in() {
+    let (pool, _db) = common::db::fresh().await;
+    let mut state = common::app::state(&pool);
+    state.auth = AuthMode::AllianceAuth(Arc::new(allianceauth::Client::from_endpoints(
+        reqwest::Client::new(),
+        config(),
+        "https://auth.example.com/o/authorize/".into(),
+        "https://auth.example.com/o/token/".into(),
+        "https://auth.example.com/o/userinfo/".into(),
+    )));
+    let app = wormholesystems::app::router(state);
+
+    for path in ["/auth/allianceauth?add_to_account=1", "/auth/login"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .body(Body::empty())
+                    .expect("build request"),
+            )
+            .await
+            .expect("router answers");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path}");
+        let location = response.headers()[header::LOCATION]
+            .to_str()
+            .expect("ASCII location");
+        assert!(
+            location.starts_with("https://auth.example.com/o/authorize/?"),
+            "{path}: {location}"
+        );
+    }
 }
