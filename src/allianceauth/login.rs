@@ -16,7 +16,8 @@ use crate::auth::{self, LoginQuery};
 use crate::oauth_flow::{self, FlowKind};
 use crate::session;
 
-/// `GET /auth/allianceauth/login`, and `/auth/login` while this provider is active.
+/// `GET /auth/allianceauth/login`, the plugin's `/auth/allianceauth`, and `/auth/login`
+/// while this provider is active.
 pub async fn begin(
     State(state): State<AppState>,
     jar: CookieJar,
