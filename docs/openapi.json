@@ -7563,9 +7563,14 @@
         "type": "object",
         "required": [
           "provider",
-          "label"
+          "label",
+          "eve_sso"
         ],
         "properties": {
+          "eve_sso": {
+            "type": "boolean",
+            "description": "Whether \"Sign in with EVE Online\" is offered beside Alliance Auth\n(`ALLIANCEAUTH_ONLY=false`). Always `false` when EVE SSO is the provider itself."
+          },
           "label": {
             "type": "string",
             "description": "What the settings pages call the provider."

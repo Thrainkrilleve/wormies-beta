@@ -115,6 +115,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/auth/login", get(crate::auth::login))
         .route("/auth/callback", get(crate::auth::callback))
+        // EVE SSO beside Alliance Auth, at the Laravel build's addresses, so its EVE
+        // application (registered with `/eve/callback`) works unchanged.
+        .route("/eve", get(crate::auth::eve_login))
+        .route("/auth/eve/login", get(crate::auth::eve_login))
+        .route("/eve/callback", get(crate::auth::callback))
         .route("/auth/allianceauth/login", get(crate::allianceauth::begin))
         // The Alliance Auth plugin's sidebar link still opens the address the Laravel
         // build used, with `?add_to_account=1`. Every sign-in here makes the round trip
@@ -172,9 +177,19 @@ pub async fn serve(config: Config) {
         let (client, broker) = crate::allianceauth::connect(http.clone(), aa).await.expect(
             "could not reach Alliance Auth. Check AA_BASE_URL and that this host can open it",
         );
-        tracing::info!(base = %client.config.base_url, "sign-in: Alliance Auth");
+        // With EVE SSO beside it, EVE's sign-in is real: pilots outside Alliance Auth sign
+        // in with it, and their tokens are refreshed with EVE's application.
+        let sso = if client.config.eve_sso {
+            tracing::info!(base = %client.config.base_url, "sign-in: Alliance Auth and EVE SSO");
+            Sso::discover(http, config.sso.clone())
+                .await
+                .expect("could not reach the EVE SSO: check your network connection")
+        } else {
+            tracing::info!(base = %client.config.base_url, "sign-in: Alliance Auth");
+            Sso::stub(http, config.sso.clone())
+        };
         (
-            Arc::new(Sso::stub(http, config.sso.clone())),
+            Arc::new(sso),
             AuthMode::AllianceAuth(client),
             Arc::new(TokenCache::with_source(broker)),
         )

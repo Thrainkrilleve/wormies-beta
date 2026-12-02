@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.4] - 2026-12-02
 
+### Added
+
+- `ALLIANCEAUTH_ONLY=false` offers "Sign in with EVE Online" beside Alliance Auth, as the Laravel build did, so pilots without an Alliance Auth account (allies, guests from a Discord `/link`) can sign in and be tracked. Their ESI tokens are kept here; Alliance Auth accounts still borrow theirs. `/eve` and `/eve/callback` are the Laravel build's addresses, so its EVE application works unchanged. ([#18](https://github.com/Thrainkrilleve/wormies-beta/pull/18))
+
 ### Changed
 
 - After a Discord `/link` is confirmed, the page opens the map that grants access from Discord. With more than one such map it lists them. ([#18](https://github.com/Thrainkrilleve/wormies-beta/pull/18))

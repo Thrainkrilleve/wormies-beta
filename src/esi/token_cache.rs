@@ -100,12 +100,14 @@ impl TokenCache {
             }
         }
         // Back to the store, which also picks up a token somebody else refreshed or a new
-        // login replaced since we cached ours. A broker skips the store: it has no
-        // refresh token to load or save.
-        let token = if let Some(source) = &self.source {
-            source.character_token(character_id).await?
-        } else {
-            sso.stored_token(store, character_id).await?
+        // login replaced since we cached ours. A character signed in with EVE SSO has a
+        // refresh token there, even beside a broker; one from Alliance Auth has none, and
+        // its token is borrowed from the broker instead.
+        let token = match &self.source {
+            Some(source) if store.load(character_id).await?.is_none() => {
+                source.character_token(character_id).await?
+            }
+            _ => sso.stored_token(store, character_id).await?,
         };
         *slot = Some(Cached {
             token: token.clone(),
@@ -135,5 +137,70 @@ impl TokenCache {
             .lock()
             .expect("token cache lock")
             .retain(|id, slot| keep(*id) || Arc::strong_count(slot) > 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::SystemTime;
+
+    use super::*;
+    use crate::esi::sso::SsoConfig;
+
+    fn token(access: &str, refresh: &str) -> Token {
+        Token {
+            access_token: access.into(),
+            refresh_token: refresh.into(),
+            expires_at: SystemTime::now() + Duration::from_secs(3600),
+            scopes: vec![Scope::ReadLocation.as_str().to_string()],
+        }
+    }
+
+    /// Character 1 signed in with EVE SSO and has a refresh token stored; character 2
+    /// came from Alliance Auth and has none.
+    struct Store;
+    impl TokenStore for Store {
+        fn load(&self, character_id: i64) -> impl Future<Output = Result<Option<Token>>> {
+            std::future::ready(Ok((character_id == 1).then(|| token("stored", "refresh"))))
+        }
+        fn save(&self, _: i64, _: &Token) -> impl Future<Output = Result<()>> {
+            std::future::ready(Ok(()))
+        }
+        fn reject(&self, _: i64) -> impl Future<Output = Result<bool>> {
+            std::future::ready(Ok(false))
+        }
+    }
+
+    struct Broker;
+    impl CharacterTokenSource for Broker {
+        fn character_token(&self, _: i64) -> BoxFuture<'_, Result<Token>> {
+            Box::pin(async { Ok(token("borrowed", "")) })
+        }
+    }
+
+    /// With EVE SSO beside Alliance Auth, a character with its own refresh token uses it,
+    /// and one without borrows from Alliance Auth.
+    #[tokio::test]
+    async fn a_stored_eve_token_comes_before_the_broker() {
+        let sso = Sso::stub(
+            reqwest::Client::new(),
+            SsoConfig {
+                client_id: "id".into(),
+                client_secret: "secret".into(),
+                redirect_uri: "http://localhost/eve/callback".into(),
+                scopes: Vec::new(),
+            },
+        );
+        let cache = TokenCache::with_source(Arc::new(Broker));
+        let eve = cache
+            .token(&sso, &Store, 1, &[Scope::ReadLocation])
+            .await
+            .expect("stored token");
+        assert_eq!(eve.access_token, "stored");
+        let aa = cache
+            .token(&sso, &Store, 2, &[Scope::ReadLocation])
+            .await
+            .expect("borrowed token");
+        assert_eq!(aa.access_token, "borrowed");
     }
 }

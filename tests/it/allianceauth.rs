@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use tower::ServiceExt;
+use axum::http::StatusCode;
 
 use crate::common;
 
@@ -220,38 +218,76 @@ async fn an_esi_refresh_token_in_the_claims_is_not_stored() {
     assert_eq!(aa_user, "77");
 }
 
+/// The router with Alliance Auth as the only provider.
+fn aa_app(pool: &sqlx::PgPool) -> axum::Router {
+    aa_app_with(pool, config())
+}
+
+/// The router with EVE SSO beside Alliance Auth (`ALLIANCEAUTH_ONLY=false`).
+fn aa_and_eve_app(pool: &sqlx::PgPool) -> axum::Router {
+    let mut config = config();
+    config.eve_sso = true;
+    aa_app_with(pool, config)
+}
+
+fn aa_app_with(pool: &sqlx::PgPool, config: AllianceAuthConfig) -> axum::Router {
+    let mut state = common::app::state(pool);
+    state.auth = AuthMode::AllianceAuth(Arc::new(allianceauth::Client::from_endpoints(
+        reqwest::Client::new(),
+        config,
+        "https://auth.example.com/o/authorize/".into(),
+        "https://auth.example.com/o/token/".into(),
+        "https://auth.example.com/o/userinfo/".into(),
+    )));
+    wormholesystems::app::router(state)
+}
+
+/// Where a sign-in started at `path` sends the browser.
+async fn sign_in_goes_to(app: &axum::Router, path: &str, cookie: Option<&str>) -> String {
+    let response = common::app::get(app.clone(), path, cookie).await;
+    assert_eq!(response.status, StatusCode::SEE_OTHER, "{path}");
+    response.location().expect("a redirect").to_string()
+}
+
 /// The Alliance Auth plugin's sidebar link opens `/auth/allianceauth?add_to_account=1`,
 /// the Laravel build's address. It has to start the same sign-in as `/auth/login`.
 #[tokio::test]
 async fn the_plugins_sidebar_link_starts_the_sign_in() {
     let (pool, _db) = common::db::fresh().await;
-    let mut state = common::app::state(&pool);
-    state.auth = AuthMode::AllianceAuth(Arc::new(allianceauth::Client::from_endpoints(
-        reqwest::Client::new(),
-        config(),
-        "https://auth.example.com/o/authorize/".into(),
-        "https://auth.example.com/o/token/".into(),
-        "https://auth.example.com/o/userinfo/".into(),
-    )));
-    let app = wormholesystems::app::router(state);
-
+    let app = aa_app(&pool);
     for path in ["/auth/allianceauth?add_to_account=1", "/auth/login"] {
-        let response = app
-            .clone()
-            .oneshot(
-                Request::get(path)
-                    .body(Body::empty())
-                    .expect("build request"),
-            )
-            .await
-            .expect("router answers");
-        assert_eq!(response.status(), StatusCode::SEE_OTHER, "{path}");
-        let location = response.headers()[header::LOCATION]
-            .to_str()
-            .expect("ASCII location");
+        let location = sign_in_goes_to(&app, path, None).await;
         assert!(
             location.starts_with("https://auth.example.com/o/authorize/?"),
             "{path}: {location}"
         );
     }
+}
+
+/// `ALLIANCEAUTH_ONLY=false`, as on the Laravel build: `/eve` signs in with EVE SSO beside
+/// Alliance Auth, and an account that came from EVE SSO adds characters there too.
+#[tokio::test]
+async fn eve_sso_beside_alliance_auth() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = common::world(&pool).await;
+    // An account made by EVE SSO: no Alliance Auth identity.
+    let session = common::app::session_cookie(&pool, w.owner).await;
+    let eve = "http://127.0.0.1:0/authorize?";
+    let aa = "https://auth.example.com/o/authorize/?";
+
+    let both = aa_and_eve_app(&pool);
+    for path in ["/eve", "/auth/eve/login", "/eve?return_to=%2Fmaps"] {
+        let location = sign_in_goes_to(&both, path, None).await;
+        assert!(location.starts_with(eve), "{path}: {location}");
+    }
+    let location = sign_in_goes_to(&both, "/auth/login", None).await;
+    assert!(location.starts_with(aa), "{location}");
+    let location = sign_in_goes_to(&both, "/auth/login?link=true", Some(&session)).await;
+    assert!(location.starts_with(eve), "{location}");
+
+    let only = aa_app(&pool);
+    let response = common::app::get(only.clone(), "/eve", None).await;
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
+    let location = sign_in_goes_to(&only, "/auth/login?link=true", Some(&session)).await;
+    assert!(location.starts_with(aa), "{location}");
 }

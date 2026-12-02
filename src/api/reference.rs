@@ -106,6 +106,9 @@ pub struct AuthCapability {
     pub provider: crate::config::AuthProviderKind,
     /// What the settings pages call the provider.
     pub label: String,
+    /// Whether "Sign in with EVE Online" is offered beside Alliance Auth
+    /// (`ALLIANCEAUTH_ONLY=false`). Always `false` when EVE SSO is the provider itself.
+    pub eve_sso: bool,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS, utoipa::ToSchema)]
@@ -165,6 +168,10 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Instance> {
         auth: AuthCapability {
             provider: state.auth.kind(),
             label: state.auth.label().to_string(),
+            eve_sso: match &state.auth {
+                crate::app::AuthMode::AllianceAuth(client) => client.config.eve_sso,
+                crate::app::AuthMode::EveSso => false,
+            },
         },
         announcement: state.announcement.as_deref().cloned(),
     }))
