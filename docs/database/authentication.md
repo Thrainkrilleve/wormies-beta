@@ -47,7 +47,7 @@ here.
 |------------------|-------------------|---------------------------------------------|
 | `id`             | pk                |                                             |
 | `aa_user_id`     | text, null        | Alliance Auth user id (`sub`) when that provider signed them in. Unique. |
-| `last_active_at` | timestamptz, null | last app interaction; gates status polling  |
+| `last_active_at` | timestamptz, null | last app interaction; one of the gates of status polling |
 | `created_at`     | timestamptz       |                                             |
 
 **Invariants & expected behaviour**

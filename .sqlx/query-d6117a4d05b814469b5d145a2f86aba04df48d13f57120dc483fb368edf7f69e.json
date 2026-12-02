@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select position_x, position_y, is_home from map_solar_systems where map_id = $1\n             order by is_home desc, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position_x",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position_y",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_home",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "map_solar_systems",
+            "name": "is_home"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d6117a4d05b814469b5d145a2f86aba04df48d13f57120dc483fb368edf7f69e"
+}

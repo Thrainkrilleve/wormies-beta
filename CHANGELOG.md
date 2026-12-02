@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-02
+
+### Added
+
+- A pilot who logs in inside a wormhole the map does not have (or is first seen there after a restart) puts that system on the maps they build, unconnected, beside home, so their jumps from there go on the map too. Known space and systems a map ignores are left alone.
+
+### Changed
+
+- Tracking no longer needs a tab open. A pilot whose user shares their movements on a map they can edit is polled whether or not any page is open, so the map keeps building itself. Users who share nowhere are still polled only while they have the app open.
+
+### Fixed
+
+- A test that holds a desktop-app lease no longer races the jump-mapping tests that share its character.
+
 ## [0.1.5] - 2026-12-02
 
 ### Added

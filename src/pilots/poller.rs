@@ -1,8 +1,9 @@
 //! Two-tier character-status polling, see
 //! [processes.md](../../docs/processes.md#character-status-polling).
 //!
-//! Tier 1 polls online state for the characters of active users every 60s; tier 2 polls
-//! location and ship for the online ones every 5s. Both are bounded by a [`Semaphore`] so we
+//! Tier 1 polls online state every 60s for the characters in `polled_characters`: those of
+//! a user with the app open, or who shares their movements on a map, open or not. Tier 2
+//! polls location and ship for the online ones every 5s. Both are bounded by a [`Semaphore`] so we
 //! stay within ESI's error limit and fit each tier's time budget. A poll that observes an
 //! actual change pings its user's private channel so their UI refetches, and the maps that
 //! user shares their position with hear about it once the tick is over: once per map, however
@@ -81,6 +82,10 @@ struct Poller {
     /// Tier-1 polls this tick that had a token with the online scope.
     trackable: AtomicUsize,
     untrackable: Streak,
+    /// Characters whose location has been read since they last logged in (or since this
+    /// process started). One missing is a first sighting, which puts the wormhole they are
+    /// in on their maps.
+    seen: Mutex<HashSet<i64>>,
 }
 
 impl Poller {
@@ -153,6 +158,7 @@ pub fn start(
         tier_two_failing: Streak::new(FAILING_FOR),
         trackable: AtomicUsize::new(0),
         untrackable: Streak::new(UNTRACKABLE_FOR),
+        seen: Mutex::new(HashSet::new()),
     });
     let (one, one_server) = (Arc::clone(&poller), server.clone());
     spawn_every("tracking tier-1", Duration::from_secs(60), move || {
@@ -275,22 +281,18 @@ fn skipped_offline(tier: &'static str) {
         .increment(1);
 }
 
-/// Characters whose user has been active within the last 5 minutes and that hold a token EVE
-/// has not refused (the tier-1 set).
+/// The characters in `polled_characters` (the tier-1 set): a token EVE has not refused, and
+/// a user with the app open or sharing their movements on some map.
 async fn active_characters(pool: &PgPool) -> Result<Vec<Due>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"select c.id, c.user_id as "user_id!"
-             from characters c
-             join users u on u.id = c.user_id
-             where u.last_active_at > now() - interval '5 minutes'
-               and exists (select 1 from esi_tokens t
-                           where t.character_id = c.id and t.rejected_at is null)"#
+        r#"select character_id as "character_id!", user_id as "user_id!"
+             from polled_characters"#
     )
     .fetch_all(pool)
     .await?
     .into_iter()
     .map(|r| Due {
-        character_id: r.id,
+        character_id: r.character_id,
         user_id: r.user_id,
     })
     .collect();
@@ -300,19 +302,16 @@ async fn active_characters(pool: &PgPool) -> Result<Vec<Due>, sqlx::Error> {
 /// [`active_characters`], restricted to those currently flagged online (the tier-2 set).
 async fn online_characters(pool: &PgPool) -> Result<Vec<Due>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"select c.id, c.user_id as "user_id!"
-             from characters c
-             join users u on u.id = c.user_id
-             join character_status s on s.character_id = c.id
-             where u.last_active_at > now() - interval '5 minutes' and s.online
-               and exists (select 1 from esi_tokens t
-                           where t.character_id = c.id and t.rejected_at is null)"#
+        r#"select p.character_id as "character_id!", p.user_id as "user_id!"
+             from polled_characters p
+             join character_status s on s.character_id = p.character_id
+             where s.online"#
     )
     .fetch_all(pool)
     .await?
     .into_iter()
     .map(|r| Due {
-        character_id: r.id,
+        character_id: r.character_id,
         user_id: r.user_id,
     })
     .collect();
@@ -320,9 +319,9 @@ async fn online_characters(pool: &PgPool) -> Result<Vec<Due>, sqlx::Error> {
 }
 
 /// Mark offline every character still flagged online that the poller no longer asks about:
-/// its user has been idle past the 5 minute window, or EVE refused its token. Nobody would
-/// ever see them log off otherwise, and they would stay on every map where they last were.
-/// Pilots are on a map only while their user has the app open, as in legacy.
+/// its user has closed the app and shares their movements on no map, or EVE refused its
+/// token. Nobody would ever see them log off otherwise, and they would stay on every map
+/// where they last were.
 ///
 /// Returns the characters it flipped, with their users, so they can be told.
 pub async fn mark_unpolled_offline(pool: &PgPool) -> Result<Vec<Due>, sqlx::Error> {
@@ -330,12 +329,9 @@ pub async fn mark_unpolled_offline(pool: &PgPool) -> Result<Vec<Due>, sqlx::Erro
         r#"update character_status s
            set online = false, last_online_at = now(), updated_at = now()
            from characters c
-           join users u on u.id = c.user_id
            where c.id = s.character_id and s.online
-             and (u.last_active_at is null
-                  or u.last_active_at <= now() - interval '5 minutes'
-                  or not exists (select 1 from esi_tokens t
-                                 where t.character_id = c.id and t.rejected_at is null))
+             and not exists (select 1 from polled_characters p
+                             where p.character_id = c.id)
            returning s.character_id, c.user_id as "user_id!""#
     )
     .fetch_all(pool)
@@ -467,6 +463,12 @@ async fn poll_online(poller: Arc<Poller>, due: Due, changed: Changed) -> Poll {
         .is_some()
     };
     if flipped {
+        // Logging in or out: the next location read is a first sighting again.
+        poller
+            .seen
+            .lock()
+            .expect("seen lock")
+            .remove(&due.character_id);
         changed.add(&poller, due);
     }
     Ok(())
@@ -547,7 +549,13 @@ async fn poll_location(
         .await
         .map_err(|err| err.to_string())?
     };
+    // The first read since they logged in (or since this process started): the system they
+    // are in goes on their maps if it is a wormhole none of them has placed yet.
+    let first = poller.seen.lock().expect("seen lock").insert(id);
     let Some(moved) = moved else {
+        if first {
+            map_found(poller, id, location.solar_system_id).await;
+        }
         return Ok((false, location.structure_id));
     };
 
@@ -571,7 +579,20 @@ async fn poll_location(
             tracing::error!("mapping a jump failed for character {id}: {err}");
         }
     }
+    // After the jump, so a system it placed is not placed again.
+    if first {
+        map_found(poller, id, location.solar_system_id).await;
+    }
     Ok((true, location.structure_id))
+}
+
+/// Put the wormhole a pilot was first seen in on their maps. Like jump capture, it must
+/// never break polling, so a failure is logged and dropped.
+async fn map_found(poller: &Poller, id: i64, solar_system_id: i64) {
+    let _db = poller.db().await;
+    if let Err(err) = crate::maps::autotrack::map_found(&poller.pool, id, solar_system_id).await {
+        tracing::error!("mapping where character {id} was found failed: {err}");
+    }
 }
 
 /// Name the structure `id` is docked in with their own token, unless it already has a name

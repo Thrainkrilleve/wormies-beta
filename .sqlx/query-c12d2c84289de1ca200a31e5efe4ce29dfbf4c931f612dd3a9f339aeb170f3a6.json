@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select character_id as \"character_id!\", user_id as \"user_id!\"\n             from polled_characters",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "character_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "polled_characters",
+            "name": "character_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "polled_characters",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "c12d2c84289de1ca200a31e5efe4ce29dfbf4c931f612dd3a9f339aeb170f3a6"
+}
