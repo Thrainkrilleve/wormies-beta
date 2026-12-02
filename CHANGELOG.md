@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-02
+
 ### Added
 
 - A weekly workflow opens a pull request when upstream has new commits, or an issue when they conflict. `docs/UPSTREAM.md` is the checklist for a sync. ([#14](https://github.com/Thrainkrilleve/wormies-beta/pull/14))
@@ -43,6 +45,7 @@ First tagged release of this build.
 - The limited-access badge shows only when the active character is left out of a restricted map. ([#6](https://github.com/Thrainkrilleve/wormies-beta/pull/6))
 - Images publish to this repository's own GitHub registry name, amd64 only. `import-live --dry-run` counts characters and Discord grants too. ([#10](https://github.com/Thrainkrilleve/wormies-beta/pull/10))
 
-[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Thrainkrilleve/wormies-beta/releases/tag/v0.1.0
