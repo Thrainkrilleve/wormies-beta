@@ -2,7 +2,7 @@
 
 Pushing a `vX.Y.Z` tag is the release. Austin pushes tags; an agent does not create or move them. `wsctl-v*` tags are separate and release only the `wsctl` installer.
 
-1. On a branch, set `version` in `Cargo.toml` to `X.Y.Z` and move the `[Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z] - <date>`. Merge it to `main` once CI is green.
+1. On a branch, set `version` in `Cargo.toml` to `X.Y.Z`, and the same `"version"` near the top of `docs/openapi.json` (CI regenerates that file and fails if it differs), and move the `[Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z] - <date>`. Merge it to `main` once CI is green.
 2. Tag that merge commit on `main` and push the tag:
 
    ```bash

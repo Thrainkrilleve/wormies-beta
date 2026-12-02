@@ -4,6 +4,7 @@
 
 use crate::common;
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,10 +22,19 @@ use wormholesystems::maps::solar_system::{AddSystem, add_system};
 
 const HEAD: i64 = 100;
 
-/// Sequence 101 and 102 are kills in Jita, 103 onwards does not exist yet.
+/// How often [`frame`]'s head has been read.
+static HEAD_READS: AtomicI64 = AtomicI64::new(0);
+
+/// Sequence 101 and 102 are kills in Jita, 103 onwards does not exist yet. The first read
+/// of the head, where a fresh feed starts, is [`HEAD`]; by the next both kills are out.
 async fn frame(Path(name): Path<String>) -> (StatusCode, String) {
     if name == "sequence.json" {
-        return (StatusCode::OK, json!({ "sequence": HEAD }).to_string());
+        let head = if HEAD_READS.fetch_add(1, Ordering::SeqCst) == 0 {
+            HEAD
+        } else {
+            HEAD + 2
+        };
+        return (StatusCode::OK, json!({ "sequence": head }).to_string());
     }
     let seq: i64 = name.trim_end_matches(".json").parse().unwrap_or(0);
     if seq <= HEAD || seq > HEAD + 2 {
@@ -289,6 +299,65 @@ async fn a_kill_not_yet_there_is_waited_for() {
 
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(cursor(&pool).await, 100);
+}
+
+/// The head, and how many kill files were asked for.
+type Moving = (Arc<AtomicI64>, Arc<AtomicI64>);
+
+/// A feed whose head the test moves, counting every request for a kill file.
+async fn moving_frame(
+    State((head, kills)): State<Moving>,
+    Path(name): Path<String>,
+) -> (StatusCode, String) {
+    if name == "sequence.json" {
+        let seq = head.load(Ordering::SeqCst);
+        return (StatusCode::OK, json!({ "sequence": seq }).to_string());
+    }
+    kills.fetch_add(1, Ordering::SeqCst);
+    let seq: i64 = name.trim_end_matches(".json").parse().unwrap_or(0);
+    if seq <= head.load(Ordering::SeqCst) {
+        (StatusCode::OK, kill(seq))
+    } else {
+        (StatusCode::NOT_FOUND, String::new())
+    }
+}
+
+/// Caught up with the feed, the ingest asks for the head and not for a kill that does not
+/// exist yet: R2Z2 blocks an address for too many 404s. Once the head moves, the kill is
+/// fetched.
+#[tokio::test]
+async fn at_the_head_only_the_head_is_polled() {
+    let (pool, _db) = common::db::fresh().await;
+    world(&pool).await;
+    sqlx::query!(
+        "insert into zkb_state (id, sequence_id) values (true, $1)",
+        100
+    )
+    .execute(&pool)
+    .await
+    .expect("insert zkb_state");
+    let head = Arc::new(AtomicI64::new(100));
+    let kill_requests = Arc::new(AtomicI64::new(0));
+    let state = (Arc::clone(&head), Arc::clone(&kill_requests));
+    let base = serve(
+        Router::new()
+            .route("/ephemeral/{name}", get(moving_frame))
+            .with_state(state),
+    )
+    .await;
+    tokio::spawn(listen(pool.clone(), None, base, FAST));
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        kill_requests.load(Ordering::SeqCst),
+        0,
+        "no kill is asked for before the head counts it"
+    );
+
+    head.store(101, Ordering::SeqCst);
+    assert!(wait_for(async || cursor(&pool).await == 101).await);
+    assert_eq!(stored(&pool).await, [5101]);
+    assert_eq!(kill_requests.load(Ordering::SeqCst), 1, "one fetch, no 404");
 }
 
 /// Every request the throttling feed saw, and when.
