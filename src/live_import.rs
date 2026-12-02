@@ -20,7 +20,7 @@
 //! first run did, and a second run skips it. `--dry-run` checks the whole bundle and
 //! reports what would happen without writing anything.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -271,8 +271,18 @@ pub async fn run(
                 continue;
             }
             report.maps_imported += 1;
-            if discord_matches(map, guild_id) {
+            if discord_matches(map, guild_id)
+                && let Some(discord) = &map.discord
+            {
                 report.discord_maps += 1;
+                // One grant per character of each granted user, as the real run writes them.
+                let granted: HashSet<i64> = discord.grants.iter().map(|g| g.live_user_id).collect();
+                report.discord_grants += planned_characters
+                    .values()
+                    .filter(|live_user| granted.contains(live_user))
+                    .count()
+                    .try_into()
+                    .unwrap_or(0);
             }
             continue;
         }
@@ -325,6 +335,17 @@ async fn plan_user(pool: &PgPool, live: &LiveUser, report: &mut Report) -> Resul
     } else {
         report.users_created += 1;
     }
+    // The real run adds every character that no user holds yet.
+    let unowned: i64 = sqlx::query_scalar(
+        "select count(*) from unnest($1::bigint[]) as incoming(id)
+         where not exists (
+             select 1 from characters c where c.id = incoming.id and c.user_id is not null
+         )",
+    )
+    .bind(&ids)
+    .fetch_one(pool)
+    .await?;
+    report.characters_added += u32::try_from(unowned).unwrap_or(0);
     if live.discord.is_some() {
         report.discord_links += 1;
     }
