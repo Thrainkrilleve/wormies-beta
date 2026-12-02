@@ -9,8 +9,9 @@ import {
 	withDb,
 } from './db';
 
-// Jump tracking: flying through an unmapped hole builds it on the map, and the prompt
-// asks which signature it turned out to be.
+// Jump tracking in the browser: the prompt asks which signature a hole turned out to be,
+// and the answer is mapped. Placing jumps nobody is asked about is the location poller's
+// job (`src/maps/autotrack.rs`), which these tests cannot drive.
 //
 // Every test runs as its own pilot in its own context. The tracker watches the acting
 // character's position, so sharing the main identity would leave it parked in a wormhole
@@ -244,19 +245,22 @@ test('a gate hop builds nothing', async ({ api, browser, playwright }) => {
 	await pilot.close();
 });
 
-test('an unscanned hole is mapped without asking', async ({ api, browser, playwright }) => {
+test('an unscanned hole is left to the server, without asking', async ({
+	api,
+	browser,
+	playwright,
+}) => {
 	const mapId = await createMap(api, 'E2E TrackingUnscanned');
 	await addSystem(api, mapId, JITA, { alias: null });
 	const pilot = await openAsPilot(browser, playwright, 14, mapId, JITA);
 
-	// Nothing was scanned here, so there is no signature to offer and nothing to ask: the
-	// hole goes on the map unlinked rather than being lost.
+	// Nothing was scanned here, so there is nothing to ask. The location poller maps the
+	// jump itself, tab or no tab (`tests/it/maps_autotrack.rs`); this test moves the pilot
+	// in the database, where the poller never sees it, so the page must add nothing of its
+	// own rather than race the server.
 	await jumpTo(pilot.page, pilot.identity.characterId, J122515);
-	await expect
-		.poll(async () => (await graph(api, mapId)).systems.length, { timeout: 10_000 })
-		.toBe(2);
 	await expect(pilot.page.getByTestId('tracking-dialog')).toBeHidden();
-	expect((await graph(api, mapId)).connections).toHaveLength(1);
+	await holds(async () => (await graph(api, mapId)).systems.length, 1, 1_500);
 
 	await pilot.close();
 });
