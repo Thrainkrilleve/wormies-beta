@@ -43,7 +43,7 @@ git push -u origin HEAD
 
 Same as any release (`docs/RELEASING.md`):
 
-1. On a branch, bump `version` in `Cargo.toml` (patch for fixes, minor when upstream brought features or migrations) and add a `CHANGELOG.md` entry. For the upstream part, one line, "Merged upstream through `<commit>`", is enough; upstream's changes are not listed one by one.
+1. On a branch, bump `version` in `Cargo.toml` (patch for fixes, minor when upstream brought features or migrations), set the same `"version"` in `docs/openapi.json`, and add a `CHANGELOG.md` entry. For the upstream part, one line, "Merged upstream through `<commit>`", is enough; upstream's changes are not listed one by one.
 2. Merge, then tag `vX.Y.Z` on `main` and push the tag. The tag must equal the `Cargo.toml` version, or the image build stops.
 
 ## Deploy on the server

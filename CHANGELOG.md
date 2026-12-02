@@ -6,13 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
-
-- Merged upstream through `5885418`: tabs on every map (the `TABS_MAP_IDS` setting is gone), corrected wormhole effect strengths, map layout fixes, and the desktop overlay on the landing page.
-
 ### Added
 
-- A weekly workflow opens a pull request when upstream has new commits, or an issue when they conflict. `docs/UPSTREAM.md` is the checklist for a sync.
+- A weekly workflow opens a pull request when upstream has new commits, or an issue when they conflict. `docs/UPSTREAM.md` is the checklist for a sync. ([#14](https://github.com/Thrainkrilleve/wormies-beta/pull/14))
+
+### Changed
+
+- Merged upstream through `5885418`: tabs on every map (the `TABS_MAP_IDS` setting is gone), corrected wormhole effect strengths, map layout fixes, and the desktop overlay on the landing page. ([#14](https://github.com/Thrainkrilleve/wormies-beta/pull/14))
+
+## [0.1.1] - 2026-12-01
+
+### Changed
+
+- With Alliance Auth sign-in, the site goes straight to Alliance Auth instead of showing the landing page, and signing out lands on a plain sign-in page. ([#12](https://github.com/Thrainkrilleve/wormies-beta/pull/12))
+
+### Fixed
+
+- The zKillboard feed no longer asks for kills that do not exist yet. Once caught up it polls only the feed's head, and fetches the next kill after the head has counted it. zKillboard blocks addresses that send too many 404s. ([#13](https://github.com/Thrainkrilleve/wormies-beta/pull/13))
 
 ## [0.1.0] - 2026-12-01
 
@@ -33,5 +43,6 @@ First tagged release of this build.
 - The limited-access badge shows only when the active character is left out of a restricted map. ([#6](https://github.com/Thrainkrilleve/wormies-beta/pull/6))
 - Images publish to this repository's own GitHub registry name, amd64 only. `import-live --dry-run` counts characters and Discord grants too. ([#10](https://github.com/Thrainkrilleve/wormies-beta/pull/10))
 
-[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Thrainkrilleve/wormies-beta/releases/tag/v0.1.0
