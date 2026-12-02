@@ -266,6 +266,21 @@ async fn a_dry_run_writes_nothing() {
             .await
             .unwrap();
     assert_eq!((users, maps), (0, 0));
+
+    // The dry run's counts are the ones the real run then reports.
+    let real = run(
+        &pool,
+        &parse_bundle(&bundle()).unwrap(),
+        Some(GUILD),
+        Mode::Write,
+    )
+    .await
+    .unwrap();
+    assert!(report.characters_added > 0);
+    assert!(report.discord_grants > 0);
+    assert_eq!(report.characters_added, real.characters_added);
+    assert_eq!(report.discord_grants, real.discord_grants);
+    assert_eq!(report.discord_links, real.discord_links);
 }
 
 #[tokio::test]

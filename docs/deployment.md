@@ -39,8 +39,10 @@ A server with Docker Engine and Compose v2, 5GB of disk, and a DNS A record poin
 
 ## Images
 
-The API and the frontend are published to GitHub's registry for amd64 and arm64, from
-every push to main (`ghcr.io/wormholesystems/wormholesystems-api` and `-web`, tagged
+The API and the frontend are published to GitHub's registry, for amd64 and arm64 from this
+repository and for amd64 only from a fork or copy, from
+every push to main (`ghcr.io/<owner>/<repo>-api` and `-web`, under the name of the
+repository that built them, so `ghcr.io/wormholesystems/wormholesystems-api` here; tagged
 `main` and `sha-<commit>`) and from every release tag (`1.2.3`, `1.2`, `latest`).
 `wsctl setup` asks whether to pull those or build them here from the checkout, and writes
 `WS_IMAGES=pull` or `build` to `.env`. A new install pulls by default.

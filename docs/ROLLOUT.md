@@ -6,7 +6,7 @@ Use example hosts only in tickets and configs that get committed. Real hosts, Di
 
 ## Before the window
 
-1. Tag the beta commit Austin will run. Do not move an existing tag.
+1. Tag the beta commit Austin will run. Do not move an existing tag. The Images workflow publishes `ghcr.io/<owner>/<repo>-api` and `-web` under this repository's own name, tagged with the release version, and `main` and `sha-<commit>` from every push to main. A private repository publishes private packages: on the server, run `docker login ghcr.io` once with a token that can read packages, then set `WS_IMAGES=pull`, `WS_IMAGE_PREFIX=ghcr.io/<owner>/<repo>` and `WS_VERSION` to that tag in `.env`. Building on the server from the tagged checkout also works.
 2. Write down the live Laravel image tag and the database name. That pair is the rollback target.
 3. Take a logical backup of the live database and confirm it restores on a scratch server.
 4. Take a copy of the live object storage used for map background images.
