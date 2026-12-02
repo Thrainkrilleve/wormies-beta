@@ -155,6 +155,9 @@ pub struct DiscordMapAccess {
     pub role: DiscordAccessRole,
     /// When set, a member must also hold this Discord role in the server to keep access.
     pub required_role_id: Option<String>,
+    /// Whether the bot sets linked members' nicknames from their main character, as the
+    /// Laravel build did. On unless `DISCORD_NICKNAME_SYNC` says otherwise.
+    pub nickname_sync: bool,
 }
 
 impl Config {
@@ -354,7 +357,18 @@ pub fn discord_access_from_env() -> Result<Option<DiscordMapAccess>, ConfigError
         guild_id,
         role,
         required_role_id,
+        nickname_sync: nickname_sync(),
     }))
+}
+
+/// `DISCORD_NICKNAME_SYNC`. Unset is `true`, the Laravel build's default.
+fn nickname_sync() -> bool {
+    nonempty("DISCORD_NICKNAME_SYNC").is_none_or(|value| {
+        !matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "false" | "0" | "no" | "off"
+        )
+    })
 }
 
 /// The value of `key`, or `None` when it is unset or blank.

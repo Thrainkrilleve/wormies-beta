@@ -24,6 +24,7 @@ fn access(role: DiscordAccessRole) -> DiscordMapAccess {
         guild_id: GUILD.into(),
         role,
         required_role_id: None,
+        nickname_sync: false,
     }
 }
 

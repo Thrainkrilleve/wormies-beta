@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Discord nicknames from the main character, ported from the Laravel build: the bot sets a linked member's server nickname to `[ALLIANCE] [CORP] Name` from their preferred character (or their first), cut to 32 characters by shortening the name. It does so on linking, at sign-in, when the preferred character changes, and hourly for every linked account; unlinking clears it. On by default; `DISCORD_NICKNAME_SYNC=false` turns it off. The bot needs Manage Nicknames and cannot rename the server owner or anyone ranked above it.
 - A pilot who logs in inside a wormhole the map does not have (or is first seen there after a restart) puts that system on the maps they build, unconnected, beside home, so their jumps from there go on the map too. Known space and systems a map ignores are left alone.
 
 ### Changed

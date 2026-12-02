@@ -131,7 +131,9 @@ pub async fn my_discord(
 )]
 pub async fn unlink_discord(State(state): State<AppState>, creds: Credentials) -> ApiResult<()> {
     let actor = require_actor(&state.db, &creds).await?;
-    crate::discord::link::unlink(&state.db, actor.user_id).await;
+    if let Some(discord_user_id) = crate::discord::link::unlink(&state.db, actor.user_id).await {
+        crate::discord::nickname::clear_later(&state, actor.user_id, discord_user_id);
+    }
     Ok(Json(()))
 }
 
@@ -217,6 +219,7 @@ pub async fn preferred_character(
     if !ok {
         return Err(ApiError::bad_request("that character isn't yours"));
     }
+    crate::discord::nickname::sync_later(&state, actor.user_id);
     Ok(Json(()))
 }
 

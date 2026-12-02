@@ -97,7 +97,9 @@ async fn unlink_reply(state: &AppState, interaction: &Interaction) -> String {
     let Some(user_id) = super::user_for(&state.db, &sender.id).await else {
         return "This Discord user is not linked.".into();
     };
-    super::link::unlink(&state.db, user_id).await;
+    if let Some(discord_user_id) = super::link::unlink(&state.db, user_id).await {
+        super::nickname::clear_later(state, user_id, discord_user_id);
+    }
     "Unlinked. Map access that came from Discord was removed. Grants set by hand were kept.".into()
 }
 
@@ -292,6 +294,7 @@ pub struct MemberCheck {
     token: String,
     guild_id: String,
     required_role_id: Option<String>,
+    nickname_sync: bool,
 }
 
 impl std::fmt::Debug for MemberCheck {
@@ -301,6 +304,7 @@ impl std::fmt::Debug for MemberCheck {
             .field("api", &self.api)
             .field("guild_id", &self.guild_id)
             .field("required_role_id", &self.required_role_id)
+            .field("nickname_sync", &self.nickname_sync)
             .finish_non_exhaustive()
     }
 }
@@ -318,6 +322,7 @@ impl MemberCheck {
             token: token.into(),
             guild_id: access.guild_id.clone(),
             required_role_id: access.required_role_id.clone(),
+            nickname_sync: access.nickname_sync,
         }
     }
 
@@ -383,6 +388,90 @@ impl MemberCheck {
     }
 }
 
+/// What became of a nickname change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NicknameChange {
+    Updated,
+    /// It already read that.
+    Unchanged,
+    /// Not in the server.
+    Absent,
+    /// Discord said no: the bot lacks Manage Nicknames, or the member is the owner or
+    /// ranks above the bot.
+    Denied,
+    Failed,
+}
+
+/// The nickname part of a guild member.
+#[derive(Deserialize)]
+struct MemberNick {
+    #[serde(default)]
+    nick: Option<String>,
+}
+
+impl MemberCheck {
+    /// Set a member's server nickname, `None` to clear it. Reads it first, so a nickname
+    /// that already reads right costs no write, as in the Laravel build.
+    pub async fn set_nickname(&self, discord_user_id: &str, nick: Option<&str>) -> NicknameChange {
+        if !super::is_snowflake(discord_user_id) || !super::is_snowflake(&self.guild_id) {
+            return NicknameChange::Failed;
+        }
+        let url = format!(
+            "{}/guilds/{}/members/{discord_user_id}",
+            self.api, self.guild_id
+        );
+        let auth = format!("Bot {}", self.token);
+        let current = match self
+            .http
+            .get(&url)
+            .timeout(CHECK_TIMEOUT)
+            .header("authorization", &auth)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(err) => {
+                tracing::warn!("discord nickname: {err}");
+                return NicknameChange::Failed;
+            }
+        };
+        match current.status().as_u16() {
+            404 => return NicknameChange::Absent,
+            401 | 403 => return NicknameChange::Denied,
+            status if !(200..300).contains(&status) => return NicknameChange::Failed,
+            _ => {}
+        }
+        let Ok(member) = current.json::<MemberNick>().await else {
+            return NicknameChange::Failed;
+        };
+        if member.nick.as_deref().filter(|n| !n.is_empty()) == nick {
+            return NicknameChange::Unchanged;
+        }
+        let updated = self
+            .http
+            .patch(&url)
+            .timeout(CHECK_TIMEOUT)
+            .header("authorization", &auth)
+            .json(&serde_json::json!({ "nick": nick }))
+            .send()
+            .await;
+        match updated.map(|r| r.status().as_u16()) {
+            Ok(status) if (200..300).contains(&status) => NicknameChange::Updated,
+            Ok(401 | 403) => NicknameChange::Denied,
+            Ok(_) => NicknameChange::Failed,
+            Err(err) => {
+                tracing::warn!("discord nickname: {err}");
+                NicknameChange::Failed
+            }
+        }
+    }
+
+    /// Whether this instance sets nicknames at all.
+    pub fn syncs_nicknames(&self) -> bool {
+        self.nickname_sync
+    }
+}
+
 /// Check one user again, dropping their Discord-derived grants on a definite no.
 /// A user with no linked Discord account, or no derived grants, is not asked about.
 pub async fn recheck(
@@ -439,7 +528,8 @@ pub async fn recheck_all(pool: &PgPool, check: &MemberCheck, pace: Duration) -> 
     Ok(())
 }
 
-/// The hourly sweep. Nothing runs unless map access and the bot token are configured.
+/// The hourly sweep: membership, then nicknames. Nothing runs unless map access and the
+/// bot token are configured.
 pub fn start(pool: PgPool, config: Option<&DiscordConfig>) {
     let Some(config) = config else {
         return;
@@ -456,7 +546,11 @@ pub fn start(pool: PgPool, config: Option<&DiscordConfig>) {
     crate::background::spawn_every("discord member sync", EVERY, move || {
         let pool = pool.clone();
         let check = check.clone();
-        async move { recheck_all(&pool, &check, PACE).await }
+        async move {
+            let access = recheck_all(&pool, &check, PACE).await;
+            let nicknames = super::nickname::sync_all(&pool, &check, PACE).await;
+            access.and(nicknames)
+        }
     });
 }
 
@@ -469,6 +563,10 @@ pub fn recheck_on_sign_in(state: &AppState, user_id: i64) {
     tokio::spawn(async move {
         if let Err(err) = recheck(&pool, &check, user_id).await {
             tracing::warn!("discord membership recheck at sign-in for user {user_id}: {err}");
+        }
+        // Signing in can change the preferred character, and with it the nickname.
+        if let Err(err) = super::nickname::sync(&pool, &check, user_id).await {
+            tracing::warn!("discord nickname at sign-in for user {user_id}: {err}");
         }
     });
 }

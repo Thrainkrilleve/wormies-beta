@@ -70,7 +70,7 @@ async fn unlinking_stops_the_alerts_that_needed_it() {
     .await
     .unwrap();
 
-    discord::link::unlink(&pool, w.owner.user_id).await;
+    let _ = discord::link::unlink(&pool, w.owner.user_id).await;
 
     assert!(discord::account_for(&pool, w.owner.user_id).await.is_none());
     let dm_row = sqlx::query!(

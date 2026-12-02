@@ -572,6 +572,14 @@ says a user is no longer in the server, or no longer holds the required role, th
 came from Discord is removed. Grants set by hand are not touched. An error, a rate limit, or
 an outage counts as "unknown" and keeps the access until a later check gets an answer.
 
+With the bot token set, the bot also sets each linked member's nickname in that server from
+their main character (the preferred one, else their first): `[ALLIANCE] [CORP] Name`, cut to
+Discord's 32 characters by shortening the name. It does so when they link, sign in or change
+their preferred character, and hourly for every linked account; unlinking clears it. This is
+how the Laravel build behaved. The bot needs the Manage Nicknames permission, and Discord
+never lets it rename the server owner or anyone with a role above the bot's. Set
+`DISCORD_NICKNAME_SYNC=false` to leave nicknames alone.
+
 Two things have to wait until the stack is running, because Discord checks them:
 
 1. Set the Interactions Endpoint URL to `https://your-domain/discord/interactions`. Discord
