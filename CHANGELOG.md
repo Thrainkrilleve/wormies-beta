@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-02
+
 ### Changed
 
 - After a Discord `/link` is confirmed, the page opens the map that grants access from Discord. With more than one such map it lists them. ([#18](https://github.com/Thrainkrilleve/wormies-beta/pull/18))
@@ -55,7 +57,8 @@ First tagged release of this build.
 - The limited-access badge shows only when the active character is left out of a restricted map. ([#6](https://github.com/Thrainkrilleve/wormies-beta/pull/6))
 - Images publish to this repository's own GitHub registry name, amd64 only. `import-live --dry-run` counts characters and Discord grants too. ([#10](https://github.com/Thrainkrilleve/wormies-beta/pull/10))
 
-[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.0...v0.1.1
