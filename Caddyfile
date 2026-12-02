@@ -46,6 +46,15 @@
 	handle /discord/* {
 		reverse_proxy api:3000
 	}
+	# EVE SSO beside Alliance Auth (ALLIANCEAUTH_ONLY=false), at the Laravel build's
+	# addresses: /eve starts it, and /eve/callback is where that build's EVE application
+	# returns.
+	handle /eve {
+		reverse_proxy api:3000
+	}
+	handle /eve/* {
+		reverse_proxy api:3000
+	}
 	handle {
 		reverse_proxy web:3001
 	}

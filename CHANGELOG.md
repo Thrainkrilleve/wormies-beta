@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The bundled Caddyfile sends `/eve` and `/eve/callback` to the API, so "Sign in with EVE Online" beside Alliance Auth works without a `caddy.d` rule of your own. ([#19](https://github.com/Thrainkrilleve/wormies-beta/pull/19))
+
 ## [0.1.4] - 2026-12-02
 
 ### Added
