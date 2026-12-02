@@ -6,9 +6,10 @@ import { effectIcon, statIcon } from './effect-icons';
 describe('statIcon', () => {
 	// The effect data the seed loads, so a stat added there without an icon fails here.
 	const stats = new Set(
-		Object.values(effects as Record<string, Record<string, Record<string, string[]>>>).flatMap(
-			(effect) => Object.values(effect).flatMap((kind) => Object.keys(kind)),
-		),
+		Object.values(effects).flatMap((effect) => [
+			...Object.keys(effect.Buffs),
+			...Object.keys(effect.Debuffs),
+		]),
 	);
 
 	it('has an icon for every stat a wormhole effect changes', () => {

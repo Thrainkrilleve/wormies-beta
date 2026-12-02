@@ -25,8 +25,10 @@ use super::removal::Removal;
 use super::store::connections::{self, NewConnection};
 
 mod lifecycle;
+mod size;
 
 pub use lifecycle::*;
+pub(super) use size::size_between;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS, utoipa::ToSchema)]
 #[ts(export)]
@@ -110,7 +112,7 @@ pub(super) async fn connections_with_stats(
         .collect())
 }
 
-async fn fetch_connection_tx(
+pub(super) async fn fetch_connection_tx(
     tx: &mut Tx<'_>,
     map_id: i64,
     connection_id: i64,
@@ -201,25 +203,39 @@ pub(super) async fn connect(tx: &mut Tx<'_>, cmd: AddConnection) -> Result<Effec
         ));
     }
 
+    let endpoints = sqlx::query!(
+        "select f.solar_system_id as from_sys, t.solar_system_id as to_sys
+             from map_solar_systems f, map_solar_systems t
+             where f.id = $1 and t.id = $2",
+        cmd.from_system,
+        cmd.to_system,
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+
+    // A hole nobody sized is as big as where it leads lets it be. An unmapped hole has one
+    // end to go by, which is enough when that end is a C1 or a C13.
+    let size = match cmd.size {
+        None if cmd.kind == ConnectionType::Wormhole => {
+            let known: Vec<i64> = [endpoints.from_sys, endpoints.to_sys]
+                .into_iter()
+                .flatten()
+                .collect();
+            size_between(tx, &known).await?
+        }
+        size => size,
+    };
+
     let id = connections::insert(
         tx,
         cmd.map_id,
-        &NewConnection::drawn(cmd.from_system, cmd.to_system, cmd.kind, cmd.size),
+        &NewConnection::drawn(cmd.from_system, cmd.to_system, cmd.kind, size),
     )
     .await?;
     let connection = fetch_connection_tx(tx, cmd.map_id, id).await?;
 
     // A hole often gets jumped moments before it's mapped: adopt those observations.
     if connection.kind == ConnectionType::Wormhole {
-        let endpoints = sqlx::query!(
-            "select f.solar_system_id as from_sys, t.solar_system_id as to_sys
-             from map_solar_systems f, map_solar_systems t
-             where f.id = $1 and t.id = $2",
-            connection.from_system,
-            connection.to_system,
-        )
-        .fetch_one(&mut **tx)
-        .await?;
         // Transits are recorded between two systems, so an edge into a ghost has none to
         // claim; it picks them up when the ghost is resolved.
         if let (Some(from_sys), Some(to_sys)) = (endpoints.from_sys, endpoints.to_sys) {

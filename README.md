@@ -15,7 +15,6 @@ live pilot locations, for corporations and alliances living in J-space.
 [![CI](https://github.com/wormholesystems/wormholesystems/actions/workflows/ci.yml/badge.svg)](https://github.com/wormholesystems/wormholesystems/actions/workflows/ci.yml)
 [![Images](https://github.com/wormholesystems/wormholesystems/actions/workflows/images.yml/badge.svg)](https://github.com/wormholesystems/wormholesystems/pkgs/container/wormholesystems-api)
 [![wsctl](https://img.shields.io/github/v/release/wormholesystems/wormholesystems?filter=wsctl-*&label=wsctl)](https://github.com/wormholesystems/wormholesystems/releases/latest)
-[![Status](https://img.shields.io/badge/status-beta-f59e0b)](#beta)
 [![License](https://img.shields.io/github/license/wormholesystems/wormholesystems)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/rpfWCzVJS7)
 
@@ -53,11 +52,25 @@ end-of-life, it is on your screen before they have finished typing.
 - **Script it**: everything the map screen does is in the [API](./docs/api.md), with
   personal access tokens.
 
-## Beta
+## Desktop app
 
-It is in daily use and updates migrate your data in place, but it is still moving. The
-interface and the API change between updates, so pin what you script against, and expect
-the odd rough edge. `wsctl update` dumps the database before every update; keep those.
+A companion app for Windows, Linux and macOS keeps mapping out of the browser. It reads
+where you are from the game's chat logs and shows that system's signatures in an overlay
+above the client.
+
+<img src=".github/assets/desktop-overlay.webp" alt="The overlay over the game: a system's signatures after a paste, two new and one gone, and a note that the jump was mapped and its bookmark copied" width="100%">
+
+- Copy the probe scanner and press a key: the scan is on the map, and what it no longer
+  sees is one more key from deleted.
+- Jump out of the chain and pick the hole by number: the system is placed, connected and
+  linked to its signature, and the bookmark for the way back is on your clipboard.
+- Keys mark the hole you just flew as reduced, critical or end of life, and name the
+  system you are in.
+
+Download it from the [releases](https://github.com/wormholesystems/wormholesystems/releases?q=Desktop)
+(a setup exe or portable zip for Windows, a DMG for macOS, an AppImage for Linux). It
+updates itself from there. How it works and how to build it is in
+[`desktop/README.md`](./desktop/README.md).
 
 ## Run your own
 
@@ -79,11 +92,11 @@ and the ESI token broker are in [docs/allianceauth.md](docs/allianceauth.md). `w
 still asks for an EVE application; those values can stay blank when Alliance Auth is the
 provider.
 
-| Command | What it does |
-|---|---|
-| `wsctl update` | new code and newer static data, dumping the database first |
-| `wsctl backup` / `wsctl restore` | the same dump, by hand |
-| `wsctl status` | what is running and whether it answers |
+| Command                          | What it does                                               |
+| -------------------------------- | ---------------------------------------------------------- |
+| `wsctl update`                   | new code and newer static data, dumping the database first |
+| `wsctl backup` / `wsctl restore` | the same dump, by hand                                     |
+| `wsctl status`                   | what is running and whether it answers                     |
 
 [docs/deployment.md](./docs/deployment.md) covers the rest.
 
@@ -134,9 +147,9 @@ is Markdown in `frontend/src/docs/`, and a new page needs nothing but a file. Se
 [frontend/src/docs/README.md](./frontend/src/docs/README.md). Security issues go through
 [SECURITY.md](./.github/SECURITY.md).
 
-The original Laravel app lives on at
-[wormholesystems-legacy](https://github.com/wormholesystems/wormholesystems-legacy) and
-[legacy.wormhole.systems](https://legacy.wormhole.systems).
+The original Laravel app is archived at
+[wormholesystems-legacy](https://github.com/wormholesystems/wormholesystems-legacy). Its
+hosted site shut down in November 2026.
 
 ## License
 

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use super::command::{CommandOutput, Effect, MapCommand, Sequence, Tx, run};
-use super::connection::{AddConnection, SetConnectionStatus};
+use super::connection::{AddConnection, SetConnectionStatus, fetch_connection_tx, size_between};
 use super::error::{MapError, Result};
 use super::naming::bookmark::is_abyssal_class;
 use super::solar_system::{MapSolarSystem, SetAlias};
@@ -472,8 +472,9 @@ pub(super) async fn apply_resolve_ghost_system(
         Some(target) => twin_of(tx, cmd.map_id, cmd.map_solar_system_id, target).await?,
         None => None,
     };
+    let settled = size_now_settled(tx, &cmd, placement.hangs_off_id, solar_system_id).await?;
     let (mut undo, mut events) =
-        carry_details(tx, &cmd, surviving, twin.map(|t| t.existing)).await?;
+        carry_details(tx, &cmd, settled, surviving, twin.map(|t| t.existing)).await?;
 
     let effect = if let (Some(target), Some(twin)) = (existing, twin) {
         fold(tx, cmd.map_id, cmd.map_solar_system_id, target, twin, &name).await
@@ -521,12 +522,40 @@ pub(super) async fn apply_resolve_ghost_system(
     Ok(with_undo_steps(cmd.map_id, undo, effect).emit_all(events))
 }
 
+/// The size the hole turns out to have now that both ends are known, when the resolve does
+/// not say one itself: a hole scanned in a C5 is anyone's guess until it leads to a C1.
+async fn size_now_settled(
+    tx: &mut Tx<'_>,
+    cmd: &ResolveGhostSystem,
+    hangs_off: Option<i64>,
+    solar_system_id: i64,
+) -> Result<Option<WormholeSize>> {
+    if cmd.size.is_some() {
+        return Ok(None);
+    }
+    let Some(hangs_off) = hangs_off else {
+        return Ok(None);
+    };
+    let from = sqlx::query!(
+        "select solar_system_id from map_solar_systems where id = $1 and map_id = $2",
+        hangs_off,
+        cmd.map_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .and_then(|r| r.solar_system_id);
+    let ends: Vec<i64> = from.into_iter().chain([solar_system_id]).collect();
+    size_between(tx, &ends).await
+}
+
 /// Set the alias and connection status the resolve carries, on whichever node survives the
 /// merge. The status goes on `connection` when the ghost's own edge is about to be folded
-/// into it. Returns their undo steps and events.
+/// into it. `settled` is the size its ends dictate, for a hole that has none yet. Returns
+/// their undo steps and events.
 async fn carry_details(
     tx: &mut Tx<'_>,
     cmd: &ResolveGhostSystem,
+    settled: Option<WormholeSize>,
     surviving: i64,
     connection: Option<i64>,
 ) -> Result<(Vec<MapCommand>, Vec<MapEvent>)> {
@@ -545,7 +574,11 @@ async fn carry_details(
         undo.extend(effect.inverse);
         events.extend(effect.events);
     }
-    if cmd.size.is_some() || cmd.mass_status.is_some() || cmd.time_status.is_some() {
+    if cmd.size.is_some()
+        || settled.is_some()
+        || cmd.mass_status.is_some()
+        || cmd.time_status.is_some()
+    {
         // Connections keep their id through a merge, so this holds either way.
         let connection_id = match connection {
             Some(id) => Some(id),
@@ -561,7 +594,18 @@ async fn carry_details(
                 .await?
             }
         };
-        if let Some(connection_id) = connection_id {
+        // What the ends dictate only fills a gap: a size someone set stays.
+        let size = match (cmd.size, settled, connection_id) {
+            (Some(size), _, _) => Some(size),
+            (None, Some(settled), Some(id)) => fetch_connection_tx(tx, cmd.map_id, id)
+                .await?
+                .size
+                .is_none()
+                .then_some(settled),
+            _ => None,
+        };
+        let changes = size.is_some() || cmd.mass_status.is_some() || cmd.time_status.is_some();
+        if let Some(connection_id) = connection_id.filter(|_| changes) {
             let effect = super::connection::apply_set_connection_status(
                 tx,
                 SetConnectionStatus {
@@ -570,7 +614,7 @@ async fn carry_details(
                     kind: None,
                     mass_status: cmd.mass_status.map(Some),
                     time_status: cmd.time_status.map(Some),
-                    size: cmd.size.map(Some),
+                    size: size.map(Some),
                     preserve_mass: None,
                 },
             )

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A weekly workflow opens a pull request when upstream has new commits, or an issue when they conflict. `docs/UPSTREAM.md` is the checklist for a sync. ([#14](https://github.com/Thrainkrilleve/wormies-beta/pull/14))
+
+### Changed
+
+- Merged upstream through `5885418`: tabs on every map (the `TABS_MAP_IDS` setting is gone), corrected wormhole effect strengths, map layout fixes, and the desktop overlay on the landing page. ([#14](https://github.com/Thrainkrilleve/wormies-beta/pull/14))
+
 ## [0.1.1] - 2026-12-01
 
 ### Changed

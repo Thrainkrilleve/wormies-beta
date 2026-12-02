@@ -973,6 +973,89 @@ async fn resolving_applies_what_the_jump_learned() {
     assert_eq!(view.connections[0].time_status, None);
 }
 
+/// Nothing bigger than a battlecruiser gets into or out of a C1, so a hole there is medium
+/// before anyone knows where it leads, and a hole anywhere becomes one when it leads there.
+#[tokio::test]
+async fn a_hole_touching_a_c1_is_medium_until_someone_says_otherwise() {
+    let (pool, _db) = common::db::fresh().await;
+    let w = world(&pool).await;
+    let c1 = 31000101;
+    common::catalog::seed_wormhole_system(&pool, c1, 1).await;
+    place(&pool, w.owner, w.map_id, c1).await;
+    place(&pool, w.owner, w.map_id, SYS_A).await;
+    ghosting(&pool, w.owner, w.map_id).await;
+
+    let size_of = async |ghost: i64| {
+        get_map(&pool, w.owner, GetMap { map_id: w.map_id })
+            .await
+            .unwrap()
+            .connections
+            .iter()
+            .find(|c| c.to_system == ghost || c.from_system == ghost)
+            .expect("the hole's edge")
+            .size
+    };
+
+    // Scanned in the C1: one end is all there is, and it is enough.
+    let inside = scan(&pool, w.owner, w.map_id, c1, "ABC-123").await;
+    let out_of_c1 = ghost_for(&pool, w.map_id, inside).await;
+    assert_eq!(size_of(out_of_c1).await, Some(WormholeSize::Medium));
+    let sigs = list_signatures(&pool, w.owner, w.map_id).await.unwrap();
+    let row = sigs.iter().find(|s| s.id == inside).unwrap();
+    assert_eq!(row.size, Some(WormholeSize::Medium), "the scan follows");
+
+    // Scanned in highsec: unknown, until the far side turns out to be the C1.
+    let outside = scan(&pool, w.owner, w.map_id, SYS_A, "DEF-456").await;
+    let into_c1 = ghost_for(&pool, w.map_id, outside).await;
+    assert_eq!(size_of(into_c1).await, None);
+    let c1_twin = 31000102;
+    common::catalog::seed_wormhole_system(&pool, c1_twin, 1).await;
+    let resolved = resolve_ghost_system(
+        &pool,
+        w.owner,
+        ResolveGhostSystem {
+            map_id: w.map_id,
+            map_solar_system_id: into_c1,
+            solar_system_id: Some(c1_twin),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(size_of(resolved.id).await, Some(WormholeSize::Medium));
+
+    // A size someone picked is theirs: resolving does not overrule it.
+    let picked = scan(&pool, w.owner, w.map_id, SYS_A, "GHI-789").await;
+    update_signature(
+        &pool,
+        w.owner,
+        UpdateSignature {
+            map_id: w.map_id,
+            signature_pk: picked,
+            size: Some(Some(WormholeSize::Small)),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let small = ghost_for(&pool, w.map_id, picked).await;
+    let c1_third = 31000103;
+    common::catalog::seed_wormhole_system(&pool, c1_third, 1).await;
+    let resolved = resolve_ghost_system(
+        &pool,
+        w.owner,
+        ResolveGhostSystem {
+            map_id: w.map_id,
+            map_solar_system_id: small,
+            solar_system_id: Some(c1_third),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(size_of(resolved.id).await, Some(WormholeSize::Small));
+}
+
 /// A ghost is the far side of one hole. Delete the signature that described it and the
 /// node has nothing left to mean, so it goes with the connection rather than sitting
 /// there unreachable.

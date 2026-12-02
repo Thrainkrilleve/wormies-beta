@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "WormholeSystems API",
-    "description": "Everything the map screen does goes over this API, and all of it is open to a script holding a personal access token. It is generated from the same handlers and wire types the frontend uses, so it is complete and current by construction.\n\n**Beta.** The API follows the frontend and changes with it between updates. Pin the version you tested against and expect to revisit.\n\nSign in with the session cookie a browser holds, or send `Authorization: Bearer wst_...` with a token minted under Settings, API tokens. A token acts as the user who made it, with exactly their access. Endpoints marked with no security requirement are public; the ones that also accept a share token (`?share=`) say so in their parameters.\n\nLive updates go over WebSockets, which this document cannot describe: see `docs/realtime-api.md` in the repository.",
+    "description": "Everything the map screen does goes over this API, and all of it is open to a script holding a personal access token. It is generated from the same handlers and wire types the frontend uses, so it is complete and current by construction.\n\nThe API follows the frontend and changes with it between updates. Pin the version you tested against and expect to revisit.\n\nSign in with the session cookie a browser holds, or send `Authorization: Bearer wst_...` with a token minted under Settings, API tokens. A token acts as the user who made it, with exactly their access. Endpoints marked with no security requirement are public; the ones that also accept a share token (`?share=`) say so in their parameters.\n\nLive updates go over WebSockets, which this document cannot describe: see `docs/realtime-api.md` in the repository.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/wormholesystems/wormholesystems/blob/main/LICENSE"
@@ -4875,7 +4875,7 @@
         "tags": [
           "tabs"
         ],
-        "summary": "`POST /api/maps/{id}/tabs/create`, add an empty tab at the end of the bar. `{id}` is\nthe map or any of its tabs. The new tab's `id` is a map id: read it with\n`GET /api/maps/{id}` and edit it through the same routes as any map. `Conflict` unless\nthe operator switched tabs on for the map (`TABS_MAP_IDS`).",
+        "summary": "`POST /api/maps/{id}/tabs/create`, add an empty tab at the end of the bar. `{id}` is\nthe map or any of its tabs. The new tab's `id` is a map id: read it with\n`GET /api/maps/{id}` and edit it through the same routes as any map.",
         "operationId": "create_tab",
         "parameters": [
           {
@@ -10430,7 +10430,6 @@
           "connections",
           "root_id",
           "tabs",
-          "tabs_enabled",
           "elsewhere"
         ],
         "properties": {
@@ -10475,10 +10474,6 @@
               "$ref": "#/components/schemas/MapTab"
             },
             "description": "The map's tabs in bar order, this one among them. Never empty."
-          },
-          "tabs_enabled": {
-            "type": "boolean",
-            "description": "Whether the operator lets this map be split into tabs. Off, the client offers no\nway to add one, and a map nobody has split looks as it always did."
           }
         }
       },

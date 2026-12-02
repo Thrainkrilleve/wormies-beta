@@ -96,7 +96,7 @@ pub async fn ensure_seeded(pool: &PgPool) -> Result<bool, BoxError> {
 
 /// Bump when the seed logic or bundled static data changes in a way that requires
 /// re-seeding an already-loaded SDE build.
-const SEED_REVISION: i32 = 11;
+const SEED_REVISION: i32 = 12;
 
 /// The SDE build currently unpacked in `data/sde` (from its `_sde.jsonl` marker).
 #[derive(Deserialize)]
@@ -747,27 +747,67 @@ async fn seed_static(
     Ok(())
 }
 
+/// One effect of `wormhole_effects.json`: the stats it changes, each named by the dogma
+/// attribute that carries its strength on the effect's beacon types.
+#[derive(Deserialize)]
+struct EffectFile {
+    /// The effect as CCP names its beacons, `Class <n> <beacon> Effects`.
+    beacon: String,
+    #[serde(rename = "Buffs")]
+    buffs: HashMap<String, String>,
+    #[serde(rename = "Debuffs")]
+    debuffs: HashMap<String, String>,
+}
+
+/// A beacon attribute's value the way the effect list shows it, e.g. `+30%`.
+///
+/// Nearly every attribute is a multiplier (1.3 is +30%). The resistance ones are a percentage
+/// the game adds to the damage a layer lets through, so they read as resistance lost.
+fn effect_value(attribute: &str, value: f64) -> String {
+    let percent = if attribute.ends_with("ResistanceBonus") {
+        -value
+    } else {
+        (value - 1.0) * 100.0
+    };
+    format!("{:+}%", percent.round())
+}
+
+/// The strengths come from the SDE: the game has a beacon type per effect and class
+/// (`Class 3 Magnetar Effects`) whose dogma attributes are the modifiers. The JSON only names
+/// the stats and says which side each one is on.
 async fn seed_wormhole_effects(tx: &mut sqlx::PgConnection) -> Result<(), BoxError> {
-    // wormhole effects + modifiers
-    let effects: HashMap<String, HashMap<String, HashMap<String, Vec<String>>>> =
-        read_json("data/static/wormhole_effects.json")?;
+    let effects: HashMap<String, EffectFile> = read_json("data/static/wormhole_effects.json")?;
+
+    let rows: Vec<(String, String, f64)> = sqlx::query_as(
+        "select t.name, a.name, ta.value
+         from types t
+         join type_attributes ta on ta.type_id = t.id
+         join dogma_attributes a on a.id = ta.attribute_id
+         where t.name ~ '^Class [1-6] .+ Effects$'",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let strengths: HashMap<(String, String), f64> = rows
+        .into_iter()
+        .map(|(beacon, attribute, value)| ((beacon, attribute), value))
+        .collect();
+
     let effect_names: Vec<String> = effects.keys().cloned().collect();
     let mut modifiers = Vec::new();
-    for (effect, kinds) in &effects {
-        for (kind_name, stats) in kinds {
-            let kind = if kind_name == "Buffs" {
-                "buff"
-            } else {
-                "debuff"
-            };
-            for (stat, values) in stats {
-                for (i, value) in values.iter().enumerate() {
+    for (effect, file) in &effects {
+        for (kind, stats) in [("buff", &file.buffs), ("debuff", &file.debuffs)] {
+            for (stat, attribute) in stats {
+                for class in 1..=6 {
+                    let beacon = format!("Class {class} {} Effects", file.beacon);
+                    let value = strengths
+                        .get(&(beacon.clone(), attribute.clone()))
+                        .ok_or_else(|| format!("{beacon} has no {attribute} in the SDE"))?;
                     modifiers.push((
                         effect.clone(),
                         kind,
                         stat.clone(),
-                        i32::try_from(i + 1)?,
-                        value.clone(),
+                        class,
+                        effect_value(attribute, *value),
                     ));
                 }
             }
@@ -777,6 +817,10 @@ async fn seed_wormhole_effects(tx: &mut sqlx::PgConnection) -> Result<(), BoxErr
         b.push_bind(name)
     });
     tracing::info!("wormhole_effects: {n}");
+    // Replaced rather than added to, so a strength CCP changes reaches a seeded database.
+    sqlx::query("delete from wormhole_effect_modifiers")
+        .execute(&mut *tx)
+        .await?;
     let n = bulk!(
         tx,
         "wormhole_effect_modifiers (effect_name, kind, stat, wormhole_class_id, value)",
@@ -976,6 +1020,14 @@ mod tests {
 
     const THERA: i32 = 12;
     const POCHVEN: i32 = 25;
+
+    #[test]
+    fn effect_values_read_as_the_game_shows_them() {
+        assert_eq!(effect_value("damageMultiplierMultiplier", 1.3), "+30%");
+        assert_eq!(effect_value("smallWeaponDamageMultiplier", 3.0), "+200%");
+        assert_eq!(effect_value("rechargeRateMultiplier", 0.57), "-43%");
+        assert_eq!(effect_value("armorEmDamageResistanceBonus", 22.0), "-22%");
+    }
 
     fn wormholes() -> Vec<SigType> {
         let sig: SignaturesFile = read_json("data/static/signatures.json").expect("catalog");

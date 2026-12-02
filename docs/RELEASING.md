@@ -13,11 +13,13 @@ Pushing a `vX.Y.Z` tag is the release. Austin pushes tags; an agent does not cre
 3. On the server, set `WS_VERSION=X.Y.Z` in `.env` (with `WS_IMAGES=pull` and `WS_IMAGE_PREFIX=ghcr.io/<owner>/<repo>`), then:
 
    ```bash
-   docker compose pull && docker compose up -d
+   docker compose pull && docker compose down && docker compose up -d
    ```
 
-   The API runs its database migrations when it starts. The repository is private, so its packages are too: the server needs `docker login ghcr.io` once, with a token that can read packages.
+   `down` first: on the server, `up -d` alone does not fully restart the stack. The API runs its database migrations when it starts. The packages are public, so pulling needs no login.
 
-To roll back, set `WS_VERSION` to the previous release and run the same two commands. A release that added migrations also needs the database backup taken before the upgrade.
+To roll back, set `WS_VERSION` to the previous release and run the same commands. A release that added migrations also needs the database backup taken before the upgrade.
 
 Do not move or reuse a tag. A fix is a new patch version.
+
+An upstream sync is released the same way; `docs/UPSTREAM.md` has what to check first.
