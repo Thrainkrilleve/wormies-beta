@@ -178,6 +178,7 @@ async fn finish_link(state: &AppState, jar: &CookieJar, query: CallbackQuery) ->
         )
             .into_response();
     }
+    super::nickname::sync_later(state, user_id);
     Redirect::to("/settings/discord?linked=1").into_response()
 }
 
@@ -186,12 +187,18 @@ struct TokenResponse {
     access_token: String,
 }
 
-/// Forget the link, and stop anything that depended on it.
-pub async fn unlink(pool: &sqlx::PgPool, user_id: i64) {
+/// Forget the link, and stop anything that depended on it. Returns the Discord id that was
+/// linked, so the caller can hand the member their own nickname back.
+pub async fn unlink(pool: &sqlx::PgPool, user_id: i64) -> Option<String> {
     super::access::drop_grants(pool, user_id).await;
-    let _ = sqlx::query!("delete from discord_accounts where user_id = $1", user_id)
-        .execute(pool)
-        .await;
+    let unlinked = sqlx::query_scalar!(
+        "delete from discord_accounts where user_id = $1 returning discord_user_id",
+        user_id
+    )
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
     // A direct message with nobody to send it to is not a failure to retry, it is an alert
     // that cannot work until they link again.
     let stranded = sqlx::query!(
@@ -216,4 +223,5 @@ pub async fn unlink(pool: &sqlx::PgPool, user_id: i64) {
         )
         .await;
     }
+    unlinked
 }

@@ -8,6 +8,7 @@ pub mod access;
 pub mod commands;
 pub mod interactions;
 pub mod link;
+pub mod nickname;
 
 use serde::Deserialize;
 

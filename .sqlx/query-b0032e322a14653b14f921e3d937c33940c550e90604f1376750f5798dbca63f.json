@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.name, co.ticker as \"corporation_ticker?\", al.ticker as \"alliance_ticker?\"\n           from characters c\n           left join corporations co on co.id = c.corporation_id\n           left join alliances al on al.id = c.alliance_id\n           where c.user_id = $1\n           order by c.is_preferred desc, c.id\n           limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "characters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "corporation_ticker?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "corporations",
+            "name": "ticker"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "alliance_ticker?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "alliances",
+            "name": "ticker"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b0032e322a14653b14f921e3d937c33940c550e90604f1376750f5798dbca63f"
+}

@@ -68,6 +68,7 @@ pub async fn confirm_link(
         .and_then(|discord| discord.access.as_ref());
     match access::confirm(&state.db, actor.user_id, &body.code, access).await {
         Ok(grants) => {
+            crate::discord::nickname::sync_later(&state, actor.user_id);
             let maps = access::enabled_maps(&state.db)
                 .await
                 .map_err(|message| ApiError {
