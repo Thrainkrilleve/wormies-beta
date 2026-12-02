@@ -338,7 +338,7 @@ async fn at_the_head_only_the_head_is_polled() {
     .expect("insert zkb_state");
     let head = Arc::new(AtomicI64::new(100));
     let kill_requests = Arc::new(AtomicI64::new(0));
-    let state = (head.clone(), kill_requests.clone());
+    let state = (Arc::clone(&head), Arc::clone(&kill_requests));
     let base = serve(
         Router::new()
             .route("/ephemeral/{name}", get(moving_frame))
