@@ -263,10 +263,16 @@ pub async fn logout(State(state): State<AppState>, jar: CookieJar) -> Response {
     if let Some(cookie) = jar.get(session::SESSION_COOKIE) {
         let _ = session::delete_session(&state.db, cookie.value()).await;
     }
+    // With Alliance Auth, `/` and `/login` go straight back to Alliance Auth, which still has
+    // its own session and would sign the pilot in again. The sign-in card waits instead.
+    let to = match state.auth {
+        crate::app::AuthMode::AllianceAuth(_) => "/login?signed_out=1",
+        crate::app::AuthMode::EveSso => "/",
+    };
     (
         // The path has to match the one it was set with, or the browser keeps the cookie.
         jar.remove(Cookie::build(session::SESSION_COOKIE).path("/")),
-        Redirect::to("/"),
+        Redirect::to(to),
     )
         .into_response()
 }

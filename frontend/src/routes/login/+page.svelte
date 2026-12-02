@@ -9,6 +9,9 @@
 
 	import Logo from '$lib/components/Logo.svelte';
 
+	let { data } = $props();
+	const signedOut = $derived(page.url.searchParams.has('signed_out'));
+
 	// The SSO callback sends a character the instance does not let in back here, before
 	// anything about it is stored.
 	const refused = $derived(page.url.searchParams.get('refused') === '1');
@@ -60,8 +63,12 @@
 						Sign in
 					</h1>
 					<p class="mx-auto mt-3 max-w-xs text-sm text-pretty text-muted-foreground">
-						With your EVE character, through EVE's own sign-in. No password here, and nothing to
-						install.
+						{#if data.allianceAuth}
+							{signedOut ? 'You are signed out.' : 'Through Alliance Auth.'}
+						{:else}
+							With your EVE character, through EVE's own sign-in. No password here, and nothing to
+							install.
+						{/if}
 					</p>
 
 					{#if refused}
@@ -83,28 +90,30 @@
 						data-testid="login-sso"
 					>
 						<span aria-hidden="true"><Logo class="size-4" /></span>
-						Log in with EVE Online
+						{data.allianceAuth ? 'Sign in with Alliance Auth' : 'Log in with EVE Online'}
 					</a>
 
-					<details class="group mt-5 text-left" data-testid="login-scopes">
-						<summary
-							class="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 text-center text-xs text-muted-foreground transition-colors select-none hover:text-foreground [&::-webkit-details-marker]:hidden"
-						>
-							EVE will ask for your location, ship and waypoints. Why?
-							<ChevronDownIcon class="size-3 transition-transform group-open:rotate-180" />
-						</summary>
-						<ul class="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-							{#each scopes as scope (scope.name)}
-								<li class="text-xs text-muted-foreground">
-									<span class="text-foreground">{scope.name}</span>: {scope.why}.
+					{#if !data.allianceAuth}
+						<details class="group mt-5 text-left" data-testid="login-scopes">
+							<summary
+								class="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 text-center text-xs text-muted-foreground transition-colors select-none hover:text-foreground [&::-webkit-details-marker]:hidden"
+							>
+								EVE will ask for your location, ship and waypoints. Why?
+								<ChevronDownIcon class="size-3 transition-transform group-open:rotate-180" />
+							</summary>
+							<ul class="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+								{#each scopes as scope (scope.name)}
+									<li class="text-xs text-muted-foreground">
+										<span class="text-foreground">{scope.name}</span>: {scope.why}.
+									</li>
+								{/each}
+								<li class="pt-1 text-xs text-muted-foreground">
+									Your position is only shared on maps where you switch sharing on, and you can sign
+									in just to look.
 								</li>
-							{/each}
-							<li class="pt-1 text-xs text-muted-foreground">
-								Your position is only shared on maps where you switch sharing on, and you can sign
-								in just to look.
-							</li>
-						</ul>
-					</details>
+							</ul>
+						</details>
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -113,13 +122,15 @@
 			class="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm"
 			aria-label="Elsewhere"
 		>
-			<a
-				href="/"
-				class="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
-			>
-				<ArrowLeftIcon class="size-3.5" />
-				Back to the landing page
-			</a>
+			{#if !data.allianceAuth}
+				<a
+					href="/"
+					class="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+				>
+					<ArrowLeftIcon class="size-3.5" />
+					Back to the landing page
+				</a>
+			{/if}
 			<a
 				href="/documentation"
 				class="flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
