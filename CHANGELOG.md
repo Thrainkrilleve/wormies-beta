@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-02
+
 ### Added
 
 - Open tabs pick up a new release by themselves. After a deploy, when the sockets reconnect, the page sees the new build (SvelteKit's `version.json`, also polled every five minutes, or the API's new `version` in `GET /api/instance`), shows "A new version is available" and reloads ten seconds later, waiting while a dialog is open, a text field has the focus or a write is in flight. It reloads itself at most once in ten minutes and otherwise asks. A lazily loaded piece of the old build that is gone from the server reloads the page instead of breaking it, and moving to another page loads it fresh. ([#22](https://github.com/Thrainkrilleve/wormies-beta/pull/22))
@@ -98,7 +100,9 @@ First tagged release of this build.
 - The limited-access badge shows only when the active character is left out of a restricted map. ([#6](https://github.com/Thrainkrilleve/wormies-beta/pull/6))
 - Images publish to this repository's own GitHub registry name, amd64 only. `import-live --dry-run` counts characters and Discord grants too. ([#10](https://github.com/Thrainkrilleve/wormies-beta/pull/10))
 
-[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.7...v0.1.8
+[0.1.7]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.5...v0.1.7
 [0.1.5]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Thrainkrilleve/wormies-beta/compare/v0.1.2...v0.1.3
