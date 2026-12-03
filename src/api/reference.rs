@@ -98,6 +98,10 @@ pub struct Instance {
     /// The operator's site-wide banner, or `null`. Always the configured one: whether this
     /// visitor already dismissed it is a cookie the frontend reads while rendering.
     pub announcement: Option<crate::announcement::Announcement>,
+    /// The release this server runs, as in `Cargo.toml` (`0.1.5`). An open page keeps the
+    /// one it loaded with and asks again after its sockets reconnect: a different answer
+    /// means a deploy happened underneath it, and it reloads.
+    pub version: String,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS, utoipa::ToSchema)]
@@ -174,6 +178,7 @@ pub async fn instance(State(state): State<AppState>) -> ApiResult<Instance> {
             },
         },
         announcement: state.announcement.as_deref().cloned(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
     }))
 }
 

@@ -17,4 +17,10 @@ auth: AuthCapability,
  * The operator's site-wide banner, or `null`. Always the configured one: whether this
  * visitor already dismissed it is a cookie the frontend reads while rendering.
  */
-announcement: Announcement | null, };
+announcement: Announcement | null, 
+/**
+ * The release this server runs, as in `Cargo.toml` (`0.1.5`). An open page keeps the
+ * one it loaded with and asks again after its sockets reconnect: a different answer
+ * means a deploy happened underneath it, and it reloads.
+ */
+version: string, };

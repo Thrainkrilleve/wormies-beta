@@ -12,6 +12,7 @@
 	import Nav from '$lib/components/Nav.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import { Toaster } from '$lib/components/ui/sonner';
+	import UpdateWatcher from '$lib/components/UpdateWatcher.svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 
 	let { children, data } = $props();
@@ -57,7 +58,8 @@
 	<Tooltip.Provider delayDuration={1000} ignoreNonKeyboardFocus>
 		<Toaster position="top-center" closeButton />
 		<ConfirmDialog />
-		<Nav me={data.me} maps={data.maps} status={data.status} />
+		<UpdateWatcher version={data.version} />
+		<Nav me={data.me} maps={data.maps} status={data.status} version={data.version} />
 		<AnnouncementBanner announcement={data.announcement} />
 		<main class={flush ? '' : 'p-6'}>
 			{@render children()}

@@ -49,6 +49,15 @@ async fn no_announcement_is_null() {
     assert!(res.body["announcement"].is_null());
 }
 
+// What an open page compares after a deploy: the release, to anyone, signed in or not.
+#[tokio::test]
+async fn the_release_is_reported() {
+    let (pool, _db) = common::db::fresh().await;
+    let res = get(common::app::app(&pool), "/api/instance", None).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["version"], env!("CARGO_PKG_VERSION"));
+}
+
 // Anonymous visitors get it too: the landing page shows it.
 #[tokio::test]
 async fn the_announcement_is_served_to_everyone() {

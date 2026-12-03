@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ACCESS_REVOKED, openMapSocket, openUserSocket, parseFrame, type SocketState } from './ws';
+import {
+	ACCESS_REVOKED,
+	onAnyReconnect,
+	openMapSocket,
+	openUserSocket,
+	parseFrame,
+	type SocketState,
+} from './ws';
 
 describe('parseFrame', () => {
 	it('accepts an event-shaped frame', () => {
@@ -138,5 +145,43 @@ describe('openUserSocket', () => {
 		close();
 		vi.advanceTimersByTime(60_000);
 		expect(FakeSocket.all).toHaveLength(1);
+	});
+});
+
+describe('onAnyReconnect', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		FakeSocket.all = [];
+	});
+
+	// A deploy drops every socket; whichever comes back first is when the page asks whether
+	// it is still the current build. The first connect is not a reconnect.
+	it('hears every socket that comes back, and nothing else', () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('WebSocket', FakeSocket);
+		vi.stubGlobal('location', { protocol: 'http:', host: 'localhost' });
+		let heard = 0;
+		const stop = onAnyReconnect(() => heard++);
+		const closeMap = openMapSocket(7, () => {});
+		const closeUser = openUserSocket(() => {});
+		FakeSocket.all[0].onopen?.();
+		FakeSocket.all[1].onopen?.();
+		expect(heard).toBe(0);
+
+		FakeSocket.all[0].onclose?.({ code: 1001 });
+		FakeSocket.all[1].onclose?.({ code: 1001 });
+		vi.advanceTimersByTime(1_000);
+		FakeSocket.all[2].onopen?.();
+		FakeSocket.all[3].onopen?.();
+		expect(heard).toBe(2);
+
+		stop();
+		FakeSocket.all[2].onclose?.({ code: 1001 });
+		vi.advanceTimersByTime(1_000);
+		FakeSocket.all[4].onopen?.();
+		expect(heard).toBe(2);
+		closeMap();
+		closeUser();
 	});
 });

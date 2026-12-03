@@ -38,6 +38,11 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 			},
 			adapter: adapter(),
+			// Every build gets its own version (the build time), served at
+			// `/_app/version.json`. A page open across a deploy polls it, and asks again
+			// whenever a socket comes back; `UpdateWatcher` reloads on a new one, and a route
+			// whose code is gone loads from the server instead of failing.
+			version: { pollInterval: 5 * 60_000 },
 			// Sent as a header on every rendered page. Nothing is prerendered, so `auto`
 			// always picks a fresh nonce, which SvelteKit puts on its own scripts and
 			// app.html puts on the theme script.
