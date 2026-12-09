@@ -32,7 +32,7 @@ pub async fn connect(
     let client = Client::discover(http.clone(), config).await?;
     let broker = Arc::new(TokenBroker::new(
         http,
-        client.config.base_url.clone(),
+        client.config.token_broker_url.clone(),
         client.config.client_id.clone(),
         client.config.client_secret.clone(),
     ));

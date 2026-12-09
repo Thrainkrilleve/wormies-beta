@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Sign in with [Sovrel](https://github.com/Thrainkrilleve/Sovrel) instead of Alliance Auth. Two optional settings point the Alliance Auth mode at another provider: `AA_DISCOVERY_URL` (its OpenID discovery document) and `AA_TOKEN_BROKER_URL` (where ESI access tokens are borrowed). Both default to Alliance Auth's addresses, so existing installs are unchanged. The authorization request now carries a `nonce`, which Sovrel requires. See `docs/allianceauth.md`.
+
 ## [0.1.8] - 2026-12-02
 
 ### Added

@@ -47,6 +47,12 @@ pub struct AllianceAuthEnv {
     pub map_creator_group: Option<String>,
     pub scopes: Option<String>,
     pub membership_refresh_secs: Option<String>,
+    /// Another OIDC provider's discovery document, such as Sovrel's
+    /// `{issuer}/.well-known/openid-configuration`. Default: Alliance Auth's.
+    pub discovery_url: Option<String>,
+    /// Where ESI access tokens are borrowed, such as Sovrel's `{issuer}/ext/v1/esi-token`.
+    /// Default: the `allianceauth-wormholesystems` plugin's.
+    pub token_broker_url: Option<String>,
 }
 
 /// A confidential Alliance Auth OIDC client. The secret stays out of `Debug`.
@@ -55,6 +61,13 @@ pub struct AllianceAuthConfig {
     pub base_url: String,
     pub client_id: String,
     pub client_secret: String,
+    /// The provider's discovery document. `AA_DISCOVERY_URL`, or Alliance Auth's
+    /// `{AA_BASE_URL}/o/.well-known/openid-configuration`.
+    pub discovery_url: String,
+    /// `POST` here with the client's credentials and `{"character_id": …}` to borrow an ESI
+    /// access token. `AA_TOKEN_BROKER_URL`, or the plugin's
+    /// `{AA_BASE_URL}/wormholesystems/api/character-token/`.
+    pub token_broker_url: String,
     /// `{WS_PUBLIC_URL}/auth/allianceauth/callback`.
     pub redirect_uri: String,
     pub scopes: String,
@@ -84,6 +97,8 @@ impl std::fmt::Debug for AllianceAuthConfig {
             .field("base_url", &self.base_url)
             .field("client_id", &self.client_id)
             .field("client_secret", &"<redacted>")
+            .field("discovery_url", &self.discovery_url)
+            .field("token_broker_url", &self.token_broker_url)
             .field("redirect_uri", &self.redirect_uri)
             .field("scopes", &self.scopes)
             .field("permission", &self.permission)
@@ -118,6 +133,8 @@ impl AllianceAuthConfig {
             map_creator_group: nonempty("AA_MAP_CREATOR_GROUP"),
             scopes: nonempty("AA_SCOPES"),
             membership_refresh_secs: nonempty("AA_MEMBERSHIP_REFRESH_SECS"),
+            discovery_url: nonempty("AA_DISCOVERY_URL"),
+            token_broker_url: nonempty("AA_TOKEN_BROKER_URL"),
         })
     }
 
@@ -133,7 +150,9 @@ impl AllianceAuthConfig {
             || env.allowed_states.is_some()
             || env.map_creator_group.is_some()
             || env.scopes.is_some()
-            || env.membership_refresh_secs.is_some();
+            || env.membership_refresh_secs.is_some()
+            || env.discovery_url.is_some()
+            || env.token_broker_url.is_some();
         if !any_credential && !any_other {
             return Ok(None);
         }
@@ -147,8 +166,18 @@ impl AllianceAuthConfig {
             .ok_or(ConfigError::Missing("WS_PUBLIC_URL"))?;
         let public = public_url(Some(&public), &public)?;
         let base_url = normalize_base(&base_url)?;
+        let discovery_url = match env.discovery_url {
+            Some(url) => endpoint_url("AA_DISCOVERY_URL", &url)?,
+            None => format!("{base_url}/o/.well-known/openid-configuration"),
+        };
+        let token_broker_url = match env.token_broker_url {
+            Some(url) => endpoint_url("AA_TOKEN_BROKER_URL", &url)?,
+            None => format!("{base_url}/wormholesystems/api/character-token/"),
+        };
 
         Ok(Some(Self {
+            discovery_url,
+            token_broker_url,
             redirect_uri: format!("{public}/auth/allianceauth/callback"),
             base_url,
             client_id,
@@ -190,6 +219,20 @@ impl AllianceAuthConfig {
             .strip_suffix("/auth/allianceauth/callback")
             .unwrap_or(&self.redirect_uri)
     }
+}
+
+/// An absolute http(s) URL, kept as written apart from surrounding spaces.
+fn endpoint_url(name: &'static str, raw: &str) -> Result<String, ConfigError> {
+    let raw = raw.trim();
+    let url =
+        reqwest::Url::parse(raw).map_err(|err| ConfigError::Invalid(name, err.to_string()))?;
+    if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
+        return Err(ConfigError::Invalid(
+            name,
+            "must be an absolute http or https URL".into(),
+        ));
+    }
+    Ok(raw.to_string())
 }
 
 fn normalize_base(raw: &str) -> Result<String, ConfigError> {
@@ -271,6 +314,44 @@ mod tests {
             public_url: Some("https://map.example.com".into()),
             ..AllianceAuthEnv::default()
         }
+    }
+
+    #[test]
+    fn endpoints_default_to_alliance_auth_and_can_point_at_sovrel() {
+        let aa = AllianceAuthConfig::parse(creds()).unwrap().unwrap();
+        assert_eq!(
+            aa.discovery_url,
+            "https://auth.example.com/o/.well-known/openid-configuration"
+        );
+        assert_eq!(
+            aa.token_broker_url,
+            "https://auth.example.com/wormholesystems/api/character-token/"
+        );
+        let sovrel = AllianceAuthConfig::parse(AllianceAuthEnv {
+            discovery_url: Some(
+                " https://sovrel.example.com/.well-known/openid-configuration ".into(),
+            ),
+            token_broker_url: Some("https://sovrel.example.com/ext/v1/esi-token".into()),
+            ..creds()
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            sovrel.discovery_url,
+            "https://sovrel.example.com/.well-known/openid-configuration"
+        );
+        assert_eq!(
+            sovrel.token_broker_url,
+            "https://sovrel.example.com/ext/v1/esi-token"
+        );
+        let bad = AllianceAuthConfig::parse(AllianceAuthEnv {
+            token_broker_url: Some("ftp://sovrel.example.com/x".into()),
+            ..creds()
+        });
+        assert!(matches!(
+            bad,
+            Err(ConfigError::Invalid("AA_TOKEN_BROKER_URL", _))
+        ));
     }
 
     #[test]
