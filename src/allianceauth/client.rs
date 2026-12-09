@@ -62,15 +62,13 @@ impl std::fmt::Debug for Client {
 }
 
 impl Client {
-    /// Read `{base}/o/.well-known/openid-configuration` and keep those endpoints.
+    /// Read the discovery document (Alliance Auth's `{base}/o/.well-known/openid-configuration`
+    /// unless `AA_DISCOVERY_URL` names another provider's) and keep those endpoints.
     pub async fn discover(
         http: reqwest::Client,
         config: AllianceAuthConfig,
     ) -> Result<Self, ClientError> {
-        let url = format!(
-            "{}/o/.well-known/openid-configuration",
-            config.base_url.trim_end_matches('/')
-        );
+        let url = config.discovery_url.clone();
         let response = http
             .get(&url)
             .send()
@@ -115,6 +113,9 @@ impl Client {
     /// Where the browser goes to sign in. The verifier stays on the server.
     pub fn authorize_url(&self, state: &str, verifier: &str) -> String {
         let challenge = code_challenge(verifier);
+        // Some providers (Sovrel) require a nonce. The ID token isn't used here, so it is
+        // only sent, not checked.
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
         let params = [
             ("response_type", "code"),
             ("client_id", self.config.client_id.as_str()),
@@ -123,6 +124,7 @@ impl Client {
             ("state", state),
             ("code_challenge", challenge.as_str()),
             ("code_challenge_method", "S256"),
+            ("nonce", nonce.as_str()),
         ];
         reqwest::Url::parse_with_params(&self.authorization_endpoint, params)
             .expect("authorization endpoint is a valid url")
@@ -327,6 +329,7 @@ mod tests {
         );
         assert!(!url.contains(verifier), "{url}");
         assert!(url.contains("redirect_uri="), "{url}");
+        assert!(url.contains("nonce="), "{url}");
     }
 
     #[tokio::test]

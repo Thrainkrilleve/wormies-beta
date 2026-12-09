@@ -17,7 +17,7 @@ use crate::esi::{EsiError, Result, Token};
 #[derive(Clone)]
 pub struct TokenBroker {
     http: reqwest::Client,
-    base_url: String,
+    url: String,
     client_id: String,
     client_secret: String,
     /// Characters Alliance Auth has answered `no_token` for, so each is logged once
@@ -28,7 +28,7 @@ pub struct TokenBroker {
 impl std::fmt::Debug for TokenBroker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TokenBroker")
-            .field("base_url", &self.base_url)
+            .field("url", &self.url)
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
     }
@@ -37,13 +37,13 @@ impl std::fmt::Debug for TokenBroker {
 impl TokenBroker {
     pub fn new(
         http: reqwest::Client,
-        base_url: impl Into<String>,
+        url: impl Into<String>,
         client_id: impl Into<String>,
         client_secret: impl Into<String>,
     ) -> Self {
         Self {
             http,
-            base_url: base_url.into(),
+            url: url.into(),
             client_id: client_id.into(),
             client_secret: client_secret.into(),
             missing: Arc::default(),
@@ -51,13 +51,9 @@ impl TokenBroker {
     }
 
     pub async fn fetch(&self, character_id: i64) -> Result<Token> {
-        let url = format!(
-            "{}/wormholesystems/api/character-token/",
-            self.base_url.trim_end_matches('/')
-        );
         let response = self
             .http
-            .post(url)
+            .post(&self.url)
             .basic_auth(&self.client_id, Some(&self.client_secret))
             .json(&serde_json::json!({ "character_id": character_id }))
             .send()
@@ -140,7 +136,12 @@ mod tests {
             }),
         )
         .await;
-        let broker = TokenBroker::new(reqwest::Client::new(), &base, "client", "secret");
+        let broker = TokenBroker::new(
+            reqwest::Client::new(),
+            format!("{base}/wormholesystems/api/character-token/"),
+            "client",
+            "secret",
+        );
         let token = broker.fetch(1001).await.unwrap();
         assert_eq!(token.access_token, "esi-access");
         assert_eq!(token.refresh_token, "");
@@ -156,7 +157,12 @@ mod tests {
             serde_json::json!({"error": "unauthorized"}),
         )
         .await;
-        let broker = TokenBroker::new(reqwest::Client::new(), &denied, "client", "secret");
+        let broker = TokenBroker::new(
+            reqwest::Client::new(),
+            format!("{denied}/wormholesystems/api/character-token/"),
+            "client",
+            "secret",
+        );
         let err = broker.fetch(1001).await.unwrap_err();
         assert!(matches!(err, EsiError::Auth(_)), "{err}");
 
@@ -165,7 +171,12 @@ mod tests {
             serde_json::json!({"error": "no_token"}),
         )
         .await;
-        let broker = TokenBroker::new(reqwest::Client::new(), &missing, "client", "secret");
+        let broker = TokenBroker::new(
+            reqwest::Client::new(),
+            format!("{missing}/wormholesystems/api/character-token/"),
+            "client",
+            "secret",
+        );
         let err = broker.fetch(1001).await.unwrap_err();
         assert!(matches!(err, EsiError::TokenRejected), "{err}");
     }

@@ -37,6 +37,8 @@ Optional:
 | `AA_ALLOWED_STATES` | empty | State names that may also sign in. Comma-separated. |
 | `AA_MAP_CREATOR_GROUP` | empty | A group that may create maps. |
 | `AA_MEMBERSHIP_REFRESH_SECS` | `3600` | How often groups and state are read again. At least 60. |
+| `AA_DISCOVERY_URL` | `{AA_BASE_URL}/o/.well-known/openid-configuration` | The provider's OpenID discovery document. Set it for a provider other than Alliance Auth. |
+| `AA_TOKEN_BROKER_URL` | `{AA_BASE_URL}/wormholesystems/api/character-token/` | Where ESI access tokens are borrowed. |
 
 EVE's own `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET` and `EVE_REDIRECT_URI` are not required in this mode. `ALLOWED_AFFILIATION_IDS` is not consulted. `MAP_CREATOR_AFFILIATION_IDS` still works, and `AA_MAP_CREATOR_GROUP` is another way to qualify: either match is enough. With neither set, anyone who can sign in may create a map.
 
@@ -65,6 +67,30 @@ Two checks people trip over:
 
 - **Every state or group in `AA_ALLOWED_STATES` / `AA_ALLOWED_GROUPS` also needs `access_wormholesystems`.** The OIDC application decides who may sign in, but the token broker only lends a token to an account holding that permission. A state that can sign in without it signs in fine and is never tracked: the broker answers `no_token`, logged once per character as "Alliance Auth lends no ESI token for this character".
 - **The OIDC application's own states and groups come first.** A pilot outside them gets Alliance Auth's "External OAuth Denied" page and never reaches Wormhole Systems. Non-superusers also need `allianceauth_oidc.access_oidc`.
+
+## Sovrel
+
+[Sovrel](https://github.com/Thrainkrilleve/Sovrel) is an OIDC provider with the same token loan, so it can stand in for Alliance Auth without a plugin. With Sovrel at `https://auth.example.com`:
+
+```sh
+AA_BASE_URL=https://auth.example.com
+AA_DISCOVERY_URL=https://auth.example.com/.well-known/openid-configuration
+AA_TOKEN_BROKER_URL=https://auth.example.com/ext/v1/esi-token
+AA_CLIENT_ID=svc_...
+AA_CLIENT_SECRET=...
+AA_SCOPES=openid profile groups characters offline_access
+AA_PERMISSION_CLAIM=app_access
+WS_PUBLIC_URL=https://map.example.com
+```
+
+In Sovrel, **Admin → OIDC Clients**, add a confidential client:
+
+- redirect URI `https://map.example.com/auth/allianceauth/callback`;
+- scopes Sign in, Character, Groups and State, Linked characters, and Stay signed in; refresh tokens on;
+- the States or groups that may use the mapper;
+- the **Location** ESI token loan category.
+
+Sovrel's `app_access` claim is `true` whenever its rules let the pilot in, so it is the permission claim; `AA_ALLOWED_GROUPS` and `AA_ALLOWED_STATES` are not needed. Groups and the state come as slugs (`mapper-users`), not display names. Pilots agree to the loan on Sovrel's consent screen the first time, and only characters that share Location there are tracked. Sovrel answers `no_token` for any character it won't lend, which is logged here once per character as for Alliance Auth.
 
 ## Pilots outside Alliance Auth
 
